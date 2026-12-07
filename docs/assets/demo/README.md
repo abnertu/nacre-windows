@@ -28,6 +28,7 @@ The first `plan` shows no home diff, because the runner has no chezmoi before th
 7. Write `Recorded from commit <sha>.` in the commit body, with the commit in `verify.txt`.
 
 The workflow has no other trigger, and it stops on a ref other than `main`.
+A WinGet failure on the runner rejects the recording. Start the workflow again.
 It pins [VHS](https://github.com/charmbracelet/vhs) 2.0.0 by checksum. Chocolatey supplies ffmpeg, and `verify.txt` records its version.
 
 ## What a run does

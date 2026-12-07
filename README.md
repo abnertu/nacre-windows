@@ -4,6 +4,10 @@ Declare an existing Windows machine in one PowerShell data file.
 
 [![Validate](https://github.com/abnertu/nacre-windows/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/abnertu/nacre-windows/actions/workflows/validate.yml?query=branch%3Amain) [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-blue)](https://microsoft.com/PowerShell)
 
+![A plan with three missing packages, a switch that installs them, and a plan with no missing package](docs/assets/demo.gif)
+
+Recorded on a GitHub-hosted Windows runner by [the demo recorder](docs/assets/demo/README.md). The switch plays at 10x.
+
 ## What it does
 
 - A machine repository declares only what differs from the defaults and its role.
