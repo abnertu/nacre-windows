@@ -1,0 +1,59 @@
+name: Record Demo
+
+# The recorder installs packages and writes home files, so it runs only on
+# request and only on a hosted runner. docs/assets/demo/README.md has the procedure.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VHS_VERSION: 2.0.0
+  VHS_SHA256: e05f5f7d84a848573f70d774c4a1343195056ef2109bb233dbe543341c1a5736
+
+jobs:
+  record_demo:
+    name: Record Demo
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - name: Refuse a Ref Other Than main
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: |
+          Write-Host "::error title=record::run Record Demo from main, not from $env:GITHUB_REF"
+          exit 1
+      - name: Check Out Repository
+        uses: actions/checkout@v4
+      - name: Install VHS and ffmpeg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'tools'
+          $zip = Join-Path $env:RUNNER_TEMP 'vhs.zip'
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+          curl.exe -fsSL -o $zip "https://github.com/charmbracelet/vhs/releases/download/v$env:VHS_VERSION/vhs_${env:VHS_VERSION}_Windows_x86_64.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'The VHS download failed.' }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:VHS_SHA256) { throw "The VHS archive has the checksum $hash." }
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'vhs')
+          $vhs = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'vhs') -Recurse -Filter vhs.exe | Select-Object -First 1
+          Copy-Item -LiteralPath $vhs.FullName -Destination $tools
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+          choco install ffmpeg --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'The ffmpeg installation failed.' }
+      - name: Record Demo
+        shell: pwsh
+        run: >-
+          pwsh -NoProfile -File docs/assets/demo/record.ps1
+          -Rev $env:GITHUB_SHA
+          -Account $env:GITHUB_REPOSITORY_OWNER
+          -Out (Join-Path $env:RUNNER_TEMP 'demo-out')
+      - name: Upload Recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recording
+          path: ${{ runner.temp }}/demo-out
+          if-no-files-found: error
