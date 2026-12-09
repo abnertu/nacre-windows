@@ -3,10 +3,15 @@
 .SYNOPSIS
     Record the demo GIF on a GitHub-hosted Windows runner.
 .DESCRIPTION
-    The hidden setup makes a machine repository from templates/machine, pins
-    the core at -Rev and commits the lock. VHS then records each scene tape,
-    and ffmpeg joins the scene GIFs. The gates accept demo.gif or rename it
-    to rejected.gif.
+    The hidden setup sets the WinGet logging level to verbose. It makes a
+    machine repository from templates/machine, pins the core at -Rev and
+    commits the lock. Then bootstrap.ps1 initializes the WinGet DSC
+    processor, with a time limit and one retry. VHS records each scene tape,
+    and ffmpeg joins the scene GIFs.
+
+    collect-logs.ps1 then copies the WinGet logs and exports the event logs,
+    also when the recorder stops. The gates accept demo.gif or rename it to
+    rejected.gif. verify.txt names each note and each reason for a rejection.
 
     This script installs packages and writes home files. So it runs only in
     GitHub Actions, where the host is disposable.
@@ -85,6 +90,9 @@ $story = @(
 
 $beats = @($story | ForEach-Object { $_.Beats })
 $failures = @()
+# A note goes to verify.txt and does not reject the recording.
+$notes = @()
+$verify = @("commit $Rev")
 
 function Invoke-Git {
     param([string]$Directory, [string[]]$Arguments)
@@ -104,6 +112,30 @@ function Update-ProcessPath {
     }
 
     $env:Path = $current -join ';'
+}
+
+# Make each later WinGet call of the job, the recorded switch included,
+# log at the verbose level. A command-line flag would change the product call.
+function Set-WinGetVerboseLogging {
+    $export = (@(& winget settings export) -join "`n")
+    if ($LASTEXITCODE -ne 0) { throw "winget settings export failed with exit code $LASTEXITCODE." }
+    $path = [Environment]::ExpandEnvironmentVariables(($export | ConvertFrom-Json).userSettingsFile)
+    $settings = @{}
+
+    if (Test-Path -LiteralPath $path) {
+        $text = [IO.File]::ReadAllText($path)
+        if ($text.Trim()) { $settings = $text | ConvertFrom-Json -AsHashtable }
+    }
+
+    if ($settings['logging'] -isnot [Collections.IDictionary]) { $settings['logging'] = @{} }
+    $settings['logging']['level'] = 'verbose'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+    [IO.File]::WriteAllText($path, ($settings | ConvertTo-Json -Depth 20))
+}
+
+function Write-Verify {
+    $lines = $verify + @($notes | ForEach-Object { "NOTE: $_" }) + @($failures | ForEach-Object { "REJECTED: $_" })
+    [IO.File]::WriteAllLines((Join-Path $Out 'verify.txt'), [string[]]$lines)
 }
 
 # Return the commands that a tape types on camera. Reject a tape whose
@@ -172,12 +204,20 @@ New-Item -ItemType Directory -Force -Path $machine, $Out | Out-Null
 $Out = (Resolve-Path -LiteralPath $Out).Path
 $transcriptPath = Join-Path $Out 'transcript.txt'
 $statusPath = Join-Path $Out 'status.tsv'
+$bootstrapPath = Join-Path $Out 'bootstrap.log'
 $gif = Join-Path $Out 'demo.gif'
+$stopped = $false
 
-# Hidden setup: the minimal role, withdrawn down to three small packages.
-Copy-Item -Path (Join-Path $core 'templates\machine\*') -Destination $machine -Recurse -Force
+# Each WinGet log since this time goes to the artifact.
+$start = Get-Date
 
-$declaration = @'
+try {
+    Set-WinGetVerboseLogging
+
+    # Hidden setup: the minimal role, withdrawn down to three small packages.
+    Copy-Item -Path (Join-Path $core 'templates\machine\*') -Destination $machine -Recurse -Force
+
+    $declaration = @'
 # Demo machine: the minimal role, withdrawn down to three small packages.
 @{
     SchemaVersion = 1
@@ -201,54 +241,117 @@ $declaration = @'
 }
 '@
 
-[IO.File]::WriteAllText((Join-Path $machine 'machine.psd1'), $declaration.Replace("`r`n", "`n") + "`n")
-Invoke-Git $machine @('init', '-q', '-b', 'main')
-Invoke-Git $machine @('add', '-A')
-Invoke-Git $machine @('commit', '-q', '-m', 'feat: declare the demo machine')
-Push-Location $machine
+    [IO.File]::WriteAllText((Join-Path $machine 'machine.psd1'), $declaration.Replace("`r`n", "`n") + "`n")
+    Invoke-Git $machine @('init', '-q', '-b', 'main')
+    Invoke-Git $machine @('add', '-A')
+    Invoke-Git $machine @('commit', '-q', '-m', 'feat: declare the demo machine')
+    Push-Location $machine
 
-try {
-    # Without a console, upgrade self pins the core and stops after the plan.
-    & pwsh -NoProfile -NonInteractive -File .\nacre.ps1 upgrade self -Rev $Rev *>&1 | Tee-Object -FilePath (Join-Path $Out 'setup.log')
-    if ($LASTEXITCODE -ne 0) { throw "upgrade self failed with exit code $LASTEXITCODE." }
-} finally {
-    Pop-Location
-}
-
-Invoke-Git $machine @('add', '-A')
-Invoke-Git $machine @('commit', '-q', '-m', 'build: pin the core')
-$dirty = @(& git -C $machine status --porcelain)
-if ($dirty.Count -gt 0) { throw "The machine repository is not clean: $($dirty -join '; ')" }
-
-$env:NW_DEMO_SESSION = Join-Path $demo 'session.ps1'
-$env:NW_DEMO_MACHINE = $machine
-$env:NW_DEMO_TRANSCRIPT = $transcriptPath
-$env:NW_DEMO_STATUS = $statusPath
-
-# VHS resolves each Output line from the current directory, so the outputs
-# stay out of the machine repository.
-Push-Location $Out
-
-try {
-    foreach ($tape in $tapes) {
-        # Each scene is a new shell. Give it the persistent PATH, as a new terminal has.
-        Update-ProcessPath
-        & vhs $tape.FullName *>&1 | Add-Content -LiteralPath (Join-Path $Out 'vhs.log')
-        if ($LASTEXITCODE -ne 0) { $failures += "vhs $($tape.Name) exited with $LASTEXITCODE." }
-        $dirty = @(& git -C $machine status --porcelain)
-        if ($dirty.Count -gt 0) { $failures += "The machine repository is dirty after $($tape.Name): $($dirty -join '; ')" }
+    try {
+        # Without a console, upgrade self pins the core and stops after the plan.
+        & pwsh -NoProfile -NonInteractive -File .\nacre.ps1 upgrade self -Rev $Rev *>&1 | Tee-Object -FilePath (Join-Path $Out 'setup.log')
+        if ($LASTEXITCODE -ne 0) { throw "upgrade self failed with exit code $LASTEXITCODE." }
+        Invoke-Git $machine @('add', '-A')
+        Invoke-Git $machine @('commit', '-q', '-m', 'build: pin the core')
+        $artifact = @(& pwsh -NoProfile -NonInteractive -File .\nacre.ps1 build | Where-Object { $_ })[-1]
+        if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE." }
+    } finally {
+        Pop-Location
     }
 
-    # VHS makes each scene GIF from exact frames. A join of video scenes is
-    # more than three times larger.
-    $scenes = @($tapes | ForEach-Object { "$($_.BaseName).gif" })
-    $inputs = @($scenes | ForEach-Object { '-i'; $_ })
-    $streams = (0..($scenes.Count - 1) | ForEach-Object { "[$_`:v]" }) -join ''
-    $filter = "${streams}concat=n=$($scenes.Count):v=1,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
-    & ffmpeg -v error -y @inputs -filter_complex $filter demo.gif
-    if ($LASTEXITCODE -ne 0) { $failures += "The ffmpeg join exited with $LASTEXITCODE." }
+    # The first initialization of the WinGet DSC processor installs its
+    # package. It runs here, off camera, where it can retry and log.
+    & pwsh -NoProfile -NonInteractive -File (Join-Path $demo 'bootstrap.ps1') -Document (Join-Path $artifact 'configuration.winget') -Log $bootstrapPath
+    $bootstrap = $LASTEXITCODE
+    $first = @(Get-Content -LiteralPath $bootstrapPath -ErrorAction SilentlyContinue | Where-Object { $_.StartsWith('attempt 1: ') })
+    if ($first.Count -gt 0 -and -not $first[0].Contains(': exit 0 after ')) { $notes += "Bootstrap: $($first[0])." }
+
+    if ($bootstrap -ne 0) {
+        $failures += "Bootstrap: winget configure show failed in both attempts; the last ended with $bootstrap. See bootstrap.log."
+        throw 'The WinGet DSC bootstrap failed.'
+    }
+
+    $dirty = @(& git -C $machine status --porcelain)
+    if ($dirty.Count -gt 0) { throw "The machine repository is not clean: $($dirty -join '; ')" }
+
+    $env:NW_DEMO_SESSION = Join-Path $demo 'session.ps1'
+    $env:NW_DEMO_MACHINE = $machine
+    $env:NW_DEMO_TRANSCRIPT = $transcriptPath
+    $env:NW_DEMO_STATUS = $statusPath
+
+    # VHS resolves each Output line from the current directory, so the outputs
+    # stay out of the machine repository.
+    Push-Location $Out
+
+    try {
+        foreach ($tape in $tapes) {
+            # Each scene is a new shell. Give it the persistent PATH, as a new terminal has.
+            Update-ProcessPath
+            & vhs $tape.FullName *>&1 | Add-Content -LiteralPath (Join-Path $Out 'vhs.log')
+            if ($LASTEXITCODE -ne 0) { $failures += "vhs $($tape.Name) exited with $LASTEXITCODE." }
+            $dirty = @(& git -C $machine status --porcelain)
+            if ($dirty.Count -gt 0) { $failures += "The machine repository is dirty after $($tape.Name): $($dirty -join '; ')" }
+        }
+
+        # VHS makes each scene GIF from exact frames. A join of video scenes is
+        # more than three times larger.
+        $scenes = @($tapes | ForEach-Object { "$($_.BaseName).gif" })
+        $inputs = @($scenes | ForEach-Object { '-i'; $_ })
+        $streams = (0..($scenes.Count - 1) | ForEach-Object { "[$_`:v]" }) -join ''
+        $filter = "${streams}concat=n=$($scenes.Count):v=1,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
+        & ffmpeg -v error -y @inputs -filter_complex $filter demo.gif
+        if ($LASTEXITCODE -ne 0) { $failures += "The ffmpeg join exited with $LASTEXITCODE." }
+    } finally {
+        Pop-Location
+    }
+
+    # Proof outside the recording: read the host state that the switch declares.
+    Update-ProcessPath
+
+    foreach ($id in $packages.Keys) {
+        $command = Get-Command -Name $packages[$id] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+
+        if ($command) {
+            $verify += "command $($packages[$id]): $(@(& $command.Source --version)[0])"
+        } else {
+            $failures += "Host state: $($packages[$id]) is not on the persistent PATH."
+        }
+
+        & winget list --id $id --exact --source winget --accept-source-agreements --disable-interactivity *> $null
+        $verify += "winget list $id`: exit $LASTEXITCODE"
+        if ($LASTEXITCODE -ne 0) { $failures += "Host state: winget does not list $id." }
+    }
+
+    foreach ($file in $homeFiles) {
+        $present = Test-Path -LiteralPath (Join-Path $HOME $file)
+        $verify += "home file $file`: $present"
+        if (-not $present) { $failures += "Host state: the home file $file is absent." }
+    }
+
+    $state = Join-Path $env:LOCALAPPDATA 'nacre-windows'
+    $current = Test-Path -LiteralPath (Join-Path $state 'current.json')
+    $pending = Test-Path -LiteralPath (Join-Path $state 'pending.json')
+    $verify += "current.json: $current"
+    $verify += "pending.json: $pending"
+    if (-not $current -or $pending) { $failures += 'Host state: the switch left no current receipt, or it left a pending one.' }
+} catch {
+    $stopped = $true
+    $failures += "Stopped: $($_.Exception.Message)"
 } finally {
-    Pop-Location
+    # A stopped recorder also leaves the logs and the reason in the artifact.
+    try {
+        & (Join-Path $demo 'collect-logs.ps1') -Since $start -Out $Out
+    } catch {
+        $failures += "Log collection: $($_.Exception.Message)"
+    }
+
+    Write-Verify
+}
+
+if ($stopped) {
+    Get-Content -LiteralPath (Join-Path $Out 'verify.txt')
+    if (Test-Path -LiteralPath $gif) { Move-Item -LiteralPath $gif -Destination (Join-Path $Out 'rejected.gif') -Force }
+    exit 1
 }
 
 # Status gate: the typed commands of the story, each with status 0.
@@ -283,8 +386,9 @@ if (($ran -join "`n") -ne (@($beats | ForEach-Object { $_.Command }) -join "`n")
     }
 }
 
-# Identifier gate: the transcript and the screen text of each scene name no
-# maintainer account, no dirty revision and no email address.
+# Identifier gate: the transcript, the screen text of each scene and the
+# WinGet and event logs of the artifact name no maintainer account, no
+# dirty revision and no email address.
 $name = [regex]::Escape($Account)
 
 $patterns = @(
@@ -297,44 +401,20 @@ $patterns = @(
 
 $screens = @(Get-ChildItem -LiteralPath $Out -Filter 'scene-*.ascii' | Sort-Object Name)
 if ($screens.Count -ne $tapes.Count) { $failures += "Identifier gate: $($screens.Count) screen text files for $($tapes.Count) tapes." }
-$recorded = $transcript + "`n" + (@($screens | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n")
+$logs = @(Get-ChildItem -LiteralPath (Join-Path $Out 'winget-logs'), (Join-Path $Out 'events') -File -ErrorAction SilentlyContinue | Sort-Object FullName)
+$read = @($screens) + @(Get-Item -LiteralPath $bootstrapPath -ErrorAction SilentlyContinue) + $logs
+$recorded = @(@{ Name = 'transcript.txt'; Text = $transcript })
+$recorded += @($read | ForEach-Object { @{ Name = $_.FullName.Substring($Out.Length + 1); Text = [IO.File]::ReadAllText($_.FullName) } })
 
-foreach ($pattern in $patterns) {
-    foreach ($match in [regex]::Matches($recorded, $pattern, 'IgnoreCase')) {
-        $failures += "Identifier gate: the recording holds '$($match.Value)'."
+foreach ($item in $recorded) {
+    $found = @(foreach ($pattern in $patterns) {
+            [regex]::Matches($item.Text, $pattern, 'IgnoreCase') | ForEach-Object { $_.Value }
+        })
+
+    foreach ($value in @($found | Sort-Object -Unique)) {
+        $failures += "Identifier gate: $($item.Name) holds '$value'."
     }
 }
-
-# Proof outside the recording: read the host state that the switch declares.
-$verify = @("commit $Rev")
-Update-ProcessPath
-
-foreach ($id in $packages.Keys) {
-    $command = Get-Command -Name $packages[$id] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-
-    if ($command) {
-        $verify += "command $($packages[$id]): $(@(& $command.Source --version)[0])"
-    } else {
-        $failures += "Host state: $($packages[$id]) is not on the persistent PATH."
-    }
-
-    & winget list --id $id --exact --source winget --accept-source-agreements --disable-interactivity *> $null
-    $verify += "winget list $id`: exit $LASTEXITCODE"
-    if ($LASTEXITCODE -ne 0) { $failures += "Host state: winget does not list $id." }
-}
-
-foreach ($file in $homeFiles) {
-    $present = Test-Path -LiteralPath (Join-Path $HOME $file)
-    $verify += "home file $file`: $present"
-    if (-not $present) { $failures += "Host state: the home file $file is absent." }
-}
-
-$state = Join-Path $env:LOCALAPPDATA 'nacre-windows'
-$current = Test-Path -LiteralPath (Join-Path $state 'current.json')
-$pending = Test-Path -LiteralPath (Join-Path $state 'pending.json')
-$verify += "current.json: $current"
-$verify += "pending.json: $pending"
-if (-not $current -or $pending) { $failures += 'Host state: the switch left no current receipt, or it left a pending one.' }
 
 # Budget gate.
 if (Test-Path -LiteralPath $gif) {
@@ -355,7 +435,7 @@ if (Test-Path -LiteralPath $gif) {
 
 $verify += "vhs: $(@(& vhs --version)[0])"
 $verify += "ffmpeg: $(@(& ffmpeg -version)[0])"
-[IO.File]::WriteAllLines((Join-Path $Out 'verify.txt'), [string[]]($verify + @($failures | ForEach-Object { "REJECTED: $_" })))
+Write-Verify
 Get-Content -LiteralPath (Join-Path $Out 'verify.txt')
 
 if ($failures.Count -gt 0) {
