@@ -124,7 +124,7 @@ function Set-NwSourceLinks {
 }
 
 function Invoke-NwPlan {
-    param([string]$CoreRoot, [string]$MachineRoot, [switch]$Yes)
+    param([string]$CoreRoot, [string]$MachineRoot)
     $build = Invoke-NwBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
     Write-Host "Artifact $($build.Id): $($build.Path)"
     $drift = Get-NwPackageDrift $build.Config

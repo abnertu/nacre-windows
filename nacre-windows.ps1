@@ -9,8 +9,9 @@
       switch    Build, then apply packages, modules and home files.
       upgrade system
                 Switch, and also upgrade each package without Version or Hold.
-                -Yes accepts the WinGet agreement in each command, and skips
-                the chezmoi prompts of switch and upgrade system.
+                In switch and upgrade system, -Yes accepts the WinGet
+                agreement and skips the chezmoi prompts. Other commands
+                accept -Yes and ignore it.
       doctor    Report drift and conflicts. Changes nothing.
       lock      Pin sources and modules: lock [<Name>...] [-Rev <commit>] [-Version <version>].
                 A source takes the newest commit of its default branch, or
@@ -76,10 +77,10 @@ switch ($Command) {
         $build = Invoke-NwBuild -CoreRoot $coreRoot -MachineRoot $machineRoot
         Write-Output $build.Path
     }
-    'plan' { Invoke-NwPlan -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
+    'plan' { Invoke-NwPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
     'switch' { Invoke-NwSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
     'upgrade' { Invoke-NwSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
-    'doctor' { Invoke-NwDoctor -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
+    'doctor' { Invoke-NwDoctor -CoreRoot $coreRoot -MachineRoot $machineRoot }
     'lock' {
         $config = Resolve-NwConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
 

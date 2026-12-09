@@ -1,5 +1,4 @@
-# Doctor reports drift and conflicts. It changes nothing on the host, but
-# its WinGet test can install the WinGet DSC processor on first use.
+# Doctor reports drift and conflicts. It changes nothing on the host.
 Set-StrictMode -Version Latest
 
 # Windows defines these names in both scopes itself; PATH is merged.
@@ -146,7 +145,7 @@ function Get-NwModulePathIssues {
 }
 
 function Invoke-NwDoctor {
-    param([string]$CoreRoot, [string]$MachineRoot, [switch]$Yes)
+    param([string]$CoreRoot, [string]$MachineRoot)
     $issues = @()
     $build = Invoke-NwBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
     $state = Get-NwStateRoot

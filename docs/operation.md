@@ -21,7 +21,7 @@ The `nacre` function of the core profile runs the same wrapper from any director
 
 | Option | Effect |
 | --- | --- |
-| `-Yes` | Accepts the WinGet configuration agreement, which each command asks for. In `switch` and `upgrade system`, it also applies home files without prompts. |
+| `-Yes` | In `switch` and `upgrade system`, accepts the WinGet configuration agreement and applies home files without prompts. In `upgrade self`, switches without a question. Other commands ignore it. |
 | `-OverrideCore <path>` | Runs a core checkout instead of the pin, to preview core changes. Then publish the changes and run `upgrade self`. |
 
 ## Plan and switch
@@ -42,7 +42,7 @@ A failed switch leaves `pending.json` in place, and `doctor` reports it.
 Without `Ref`, it follows the newest release and refuses a pin that is ahead of that release.
 
 1. It prints the old and the new revision.
-2. It runs `plan -Yes`, which accepts the WinGet agreement for the read-only test.
+2. It runs `plan`.
 3. In a console, it asks and then switches with `-Yes`. Without a console, it stops after the plan.
 
 The machine wrapper `nacre.ps1` is a copy of `templates/machine/nacre.ps1`. The core cannot update it.
