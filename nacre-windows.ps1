@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Declarative configuration and deployment for existing Windows machines.
@@ -21,6 +20,8 @@
 .EXAMPLE
     .\nacre-windows.ps1 plan -Machine ..\machines\windows
 #>
+# Get-Help reads no help block that follows a #Requires line.
+#Requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
