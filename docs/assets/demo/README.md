@@ -41,7 +41,7 @@ It pins [VHS](https://github.com/charmbracelet/vhs) 2.0.0 by checksum. Chocolate
 5. It runs [bootstrap.ps1](bootstrap.ps1) on the `configuration.winget` of the demo artifact. This installs the WinGet DSC processor.
 6. It runs each tape in VHS. Each tape is a new shell, as a new terminal is.
 7. It joins the three scene GIFs with ffmpeg, and reads the host state.
-8. It runs [collect-logs.ps1](collect-logs.ps1), also when an earlier step stopped the run.
+8. It runs [collect-logs.ps1](collect-logs.ps1), also when an earlier step stopped the run. It copies the WinGet logs and exports the event logs independently, and reports each error after both.
 9. It runs the gates. A failed gate renames `demo.gif` to `rejected.gif`, and the job fails.
 
 The demo machine uses the `minimal` role. It withdraws each package except `Casey.Just`, `sharkdp.fd` and `twpayne.chezmoi`.
@@ -49,8 +49,9 @@ It also withdraws the Neovim source and the PSReadLine module.
 Step 4 pins the core at the recorded commit. It stops after the plan, so the switch happens on camera.
 
 Step 5 runs `winget configure show`, which applies no package. Each attempt has a limit of 240 s.
+An attempt passes only when WinGet exits with 0 and the DSC executable `dsc.exe` exists in the App Execution Alias directory.
 After a failed first attempt, it waits 30 s and tries once more. `verify.txt` gets a `NOTE:` line for the failed first attempt.
-When both attempts fail, the recorder stops before the first tape.
+When both attempts fail, the recorder stops before the first tape. `verify.txt` gets the `result:` line of `bootstrap.log`.
 
 Scene 2 has `Set PlaybackSpeed 10`. Its `TypingSpeed` and each `Sleep` are ten times their 1x value, so the typed command stays readable.
 No frame is cut or edited.
@@ -85,7 +86,7 @@ The visible account is `runneradmin`, the account of the hosted runner.
 
 The artifact also holds these files:
 
-- `bootstrap.log`: the output, the exit code and the duration of each bootstrap attempt.
+- `bootstrap.log`: the output, the exit code and the duration of each bootstrap attempt, and a last `result:` line.
 - `winget-logs/`: each file of the WinGet log directory since the start of the run. The `Logs` line of `winget --info` names the directory.
 - `events/`: the events of `Microsoft-Windows-AppXDeploymentServer/Operational` since the start, and of each AppX, AppInstaller, WinGet or DesiredState channel that has one. `channels.txt` lists the matching channels.
 - `verify.txt`: the commit, the host state, each note and each reason for a rejection. A stopped run writes it too.

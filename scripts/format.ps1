@@ -1,5 +1,3 @@
-#Requires -Version 5.1
-#Requires -Modules @{ ModuleName = 'PSScriptAnalyzer'; RequiredVersion = '1.25.0' }
 <#
 .SYNOPSIS
     Format every PowerShell file in the repository.
@@ -21,6 +19,9 @@
 .EXAMPLE
     pwsh -NoProfile -File scripts/format.ps1 -Check
 #>
+# Get-Help reads no help block that follows a #Requires line.
+#Requires -Version 5.1
+#Requires -Modules @{ ModuleName = 'PSScriptAnalyzer'; RequiredVersion = '1.25.0' }
 [CmdletBinding()]
 param([switch]$Check)
 

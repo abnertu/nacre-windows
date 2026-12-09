@@ -1,4 +1,3 @@
-#Requires -Version 7.0
 <#
 .SYNOPSIS
     Record the demo GIF on a GitHub-hosted Windows runner.
@@ -18,6 +17,8 @@
 .EXAMPLE
     pwsh -NoProfile -File docs/assets/demo/record.ps1 -Rev $env:GITHUB_SHA -Account $env:GITHUB_REPOSITORY_OWNER -Out out
 #>
+# Get-Help reads no help block that follows a #Requires line.
+#Requires -Version 7.0
 [CmdletBinding()]
 param(
     # The pushed core commit that the demo machine pins.
@@ -253,8 +254,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "upgrade self failed with exit code $LASTEXITCODE." }
         Invoke-Git $machine @('add', '-A')
         Invoke-Git $machine @('commit', '-q', '-m', 'build: pin the core')
-        $artifact = @(& pwsh -NoProfile -NonInteractive -File .\nacre.ps1 build | Where-Object { $_ })[-1]
+        $built = @(& pwsh -NoProfile -NonInteractive -File .\nacre.ps1 build | Where-Object { $_ })
         if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE." }
+        if ($built.Count -eq 0) { throw 'build printed no artifact path.' }
+        $artifact = $built[-1]
     } finally {
         Pop-Location
     }
@@ -263,11 +266,15 @@ try {
     # package. It runs here, off camera, where it can retry and log.
     & pwsh -NoProfile -NonInteractive -File (Join-Path $demo 'bootstrap.ps1') -Document (Join-Path $artifact 'configuration.winget') -Log $bootstrapPath
     $bootstrap = $LASTEXITCODE
-    $first = @(Get-Content -LiteralPath $bootstrapPath -ErrorAction SilentlyContinue | Where-Object { $_.StartsWith('attempt 1: ') })
+    $lines = @(Get-Content -LiteralPath $bootstrapPath -ErrorAction SilentlyContinue)
+    $first = @($lines | Where-Object { $_.StartsWith('attempt 1: ') })
     if ($first.Count -gt 0 -and -not $first[0].Contains(': exit 0 after ')) { $notes += "Bootstrap: $($first[0])." }
 
     if ($bootstrap -ne 0) {
-        $failures += "Bootstrap: winget configure show failed in both attempts; the last ended with $bootstrap. See bootstrap.log."
+        # The last line of bootstrap.log names the outcome.
+        $reason = @($lines | Where-Object { $_.StartsWith('result: ') } | Select-Object -Last 1)
+        if ($reason.Count -eq 0) { $reason = @("bootstrap.ps1 wrote no result line") }
+        $failures += "Bootstrap: exit $bootstrap, $($reason[0]). See bootstrap.log."
         throw 'The WinGet DSC bootstrap failed.'
     }
 
