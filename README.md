@@ -99,4 +99,6 @@ Only `upgrade system` upgrades an installed package.
 
 ## License
 
-[GPL-3.0](LICENSE).
+Copyright (C) 2026 abner.
+
+nacre-windows is free software under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE).
