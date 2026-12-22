@@ -12,15 +12,19 @@ $script:NwSchema = @{
     ConfigHome    = 'string'
     Packages      = @{ '*' = @{ Enable = 'bool'; Version = 'string'; Hold = 'bool'; Source = 'string' } }
     Files         = @{ '*' = 'bool' }
-    Sources       = @{ '*' = @{ Enable = 'bool'; Repo = 'string'; Target = 'string' } }
+    Sources       = @{ '*' = @{ Enable = 'bool'; Repo = 'string'; Target = 'string'; HerdrPlugin = 'bool' } }
     # Source name -> absolute path of a local worktree, linked instead of the pin.
     Development   = @{ '*' = 'string' }
+    # Tool name -> a program in a GitHub release archive, pinned in the lock files.
+    Tools         = @{ '*' = @{ Enable = 'bool'; Repo = 'string'; Asset = 'string'; Executable = 'string' } }
     # Gallery Id -> a PowerShell Gallery module, pinned in the lock files.
     Modules       = @{ '*' = @{ Enable = 'bool'; AcceptLicense = 'bool' } }
     Doctor        = @{ Commands = @{ '*' = 'bool' } }
 }
 
 $script:NwPackageSources = @('winget', 'msstore')
+$script:NwRepoPattern = '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+$script:NwAssetPattern = '^[A-Za-z0-9][A-Za-z0-9._+-]*$'
 
 function Import-NwDataFile {
     param([string]$Path)
@@ -82,7 +86,7 @@ function ConvertTo-NwNormalLayer {
     $result = @{}
     foreach ($key in $Layer.Keys) { $result[$key] = $Layer[$key] }
 
-    foreach ($section in @('Packages', 'Sources', 'Modules')) {
+    foreach ($section in @('Packages', 'Sources', 'Tools', 'Modules')) {
         if ($result.ContainsKey($section) -and $result[$section] -is [System.Collections.IDictionary]) {
             $map = @{}
 
@@ -189,6 +193,29 @@ function Test-NwModuleName {
     return ($Name -ine 'core')
 }
 
+function Add-NwToolErrors {
+    param([System.Collections.IDictionary]$Tools, [System.Collections.Generic.List[string]]$Errors)
+    $executables = @{}
+
+    foreach ($name in (Get-NwSortedKeys $Tools)) {
+        $tool = $Tools[$name]
+        if ($name -notmatch '^[A-Za-z][A-Za-z0-9]*$') { $Errors.Add("Tools.$name must be a name of letters and digits.") }
+        if (-not $tool.ContainsKey('Enable')) { $Errors.Add("Tools.$name needs Enable.") }
+        if (-not $tool['Enable']) { continue }
+        if ([string]$tool['Repo'] -notmatch $script:NwRepoPattern) { $Errors.Add("Tools.$name.Repo must be a GitHub 'owner/name'.") }
+        if ([string]$tool['Asset'] -notmatch $script:NwAssetPattern) { $Errors.Add("Tools.$name.Asset must be the file name of a release asset.") }
+        $executable = [string]$tool['Executable']
+
+        if ($executable -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\.exe$') {
+            $Errors.Add("Tools.$name.Executable must be the name of an .exe file in the asset.")
+        } elseif ($executables.ContainsKey($executable)) {
+            $Errors.Add("Tools.$name and Tools.$($executables[$executable]) have the same Executable '$executable'.")
+        } else {
+            $executables[$executable] = $name
+        }
+    }
+}
+
 function Assert-NwConfiguration {
     param([System.Collections.IDictionary]$Config)
     $errors = New-Object 'System.Collections.Generic.List[string]'
@@ -216,14 +243,21 @@ function Assert-NwConfiguration {
         if (-not $source.ContainsKey('Enable')) { $errors.Add("Sources.$name needs Enable.") }
         if (-not $source['Enable']) { continue }
 
-        if (-not $source.ContainsKey('Repo') -or $source['Repo'] -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
+        if (-not $source.ContainsKey('Repo') -or $source['Repo'] -notmatch $script:NwRepoPattern) {
             $errors.Add("Sources.$name.Repo must be a GitHub 'owner/name'.")
         }
 
         if (-not $source.ContainsKey('Target') -or $source['Target'] -notmatch '^[A-Za-z0-9_.-]+$' -or $source['Target'] -match '^\.+$') {
             $errors.Add("Sources.$name.Target must be one directory name under ConfigHome.")
         }
+
+        if ($source.ContainsKey('HerdrPlugin') -and $source['HerdrPlugin'] -and
+            -not ($Config['Packages'].ContainsKey('Herdr.Herdr') -and $Config['Packages']['Herdr.Herdr']['Enable'])) {
+            $errors.Add("Sources.$name is a Herdr plugin, so it needs the package 'Herdr.Herdr'. Enable the package or disable the source.")
+        }
     }
+
+    Add-NwToolErrors -Tools $Config['Tools'] -Errors $errors
 
     foreach ($name in $Config['Modules'].Keys) {
         if (-not (Test-NwModuleName ([string]$name))) {

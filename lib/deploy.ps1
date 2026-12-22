@@ -144,6 +144,9 @@ function Invoke-NwPlan {
         'different' { Write-Warning "Switch stops: XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'." }
     }
 
+    $directory = Get-NwUserPathAddition $build
+    if ($directory) { Write-Host "Switch adds '$directory' to the User PATH." }
+
     foreach ($issue in (Get-NwSourceIssues $build)) { Write-Warning "Switch stops: $issue" }
 
     $modules = Get-NwModuleState $build
@@ -161,6 +164,8 @@ function Invoke-NwPlan {
     foreach ($name in (Get-NwSortedKeys $build.Links)) {
         Write-Host "$name is linked to the Development path '$($build.Links[$name].Path)'."
     }
+
+    foreach ($line in (Get-NwHerdrPluginDrift $build)) { Write-Host $line }
 
     if (Test-NwCommand 'chezmoi') {
         Invoke-NwNative -Command 'chezmoi' -Arguments (@('diff', '--no-pager') + (Get-NwChezmoiArguments $build.Path))
@@ -249,6 +254,7 @@ function Invoke-NwDeployment {
         throw "'winget $($arguments -join ' ')' failed with exit code $code. Run 'winget --info' and read the newest files in its Logs directory."
     }
 
+    Add-NwUserPath $Build
     Update-NwProcessPath
 
     if (-not (Test-NwCommand 'chezmoi')) {
@@ -262,6 +268,7 @@ function Invoke-NwDeployment {
     # Interactive apply asks before it replaces a file that differs.
     if (-not $Yes) { $apply += '--interactive' }
     Invoke-NwNative -Command 'chezmoi' -Arguments $apply
+    Set-NwHerdrPlugins $Build
 
     Write-NwJson (Join-Path $state 'current.json') @{
         Id       = $build.Id

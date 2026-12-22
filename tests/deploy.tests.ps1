@@ -90,3 +90,148 @@ Test 'the machine wrapper runs the core from -OverrideCore and forwards argument
     Assert-Success $result
     Assert-Match $result.Log 'configuration-update\.winget --accept-configuration-agreements'
 }
+
+# Run a command in this process as for the real home, with a fake Herdr and a
+# fake User PATH. $Store holds Path, Writes and Alternate.
+function Invoke-TestRealHome {
+    param([string]$Root, [hashtable]$Store, [string]$Command)
+
+    foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock', 'build', 'modules', 'execution-policy', 'user-path', 'herdr-plugin', 'deploy', 'doctor')) {
+        . (Join-Path (Join-Path $script:CoreRoot 'lib') "$name.ps1")
+    }
+
+    function Test-NwAlternateHome { return $Store.Alternate }
+
+    function Get-NwHomeRoot { return (Join-Path $Root 'home') }
+
+    function Get-NwConfigHomeState { return @{ State = 'current'; Desired = (Join-Path $Root 'home\.config') } }
+
+    # Doctor would report the variables of the live host too.
+    function Get-NwEnvironmentIssues { return , @() }
+
+    function Get-NwUserPath { return $Store.Path }
+
+    function Set-NwUserPath {
+        param([string]$Value)
+        $Store.Path = $Value
+        $Store.Writes++
+    }
+
+    $variables = @{
+        NACRE_WINDOWS_STATE = (Join-Path $Root 'state')
+        NW_FAKE_LOG         = (Join-Path $Root 'log.txt')
+        NW_TEST_ROOT        = $Root
+        NW_FAKE_HERDR       = (Join-Path $Root 'plugins.json')
+        # As in a shell that is older than the variable.
+        XDG_CONFIG_HOME     = $null
+        NW_FAKE_CONFIG_HOME = (Join-Path $Root 'home\.config')
+        Path                = (Join-Path $Root 'bin') + ';' + $env:Path
+    }
+
+    $saved = @{}
+
+    foreach ($name in $variables.Keys) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, $variables[$name], 'Process')
+    }
+
+    try {
+        $arguments = @{ CoreRoot = $script:CoreRoot; MachineRoot = (Join-Path $Root 'machine') }
+        # Out-String would wrap the lines at the width of the console.
+        $lines = [System.Collections.Generic.List[string]]::new()
+
+        switch ($Command) {
+            'plan' { Invoke-NwPlan @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
+            'switch' { Invoke-NwSwitch @arguments -Yes *>&1 | ForEach-Object { $lines.Add([string]$_) } }
+            # Doctor ends with an error, because the fake host has other issues.
+            'doctor' { try { Invoke-NwDoctor @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } } catch { $lines.Add([string]$_) } }
+        }
+
+        return ($lines -join "`n")
+    } finally {
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+    }
+}
+
+function New-TestHerdrMachine {
+    $root = New-TestMachine -WithoutRoleModules
+    Set-TestFile (Join-Path $root 'home\.config\herdr-compose\herdr-plugin.toml') "id = `"herdr-compose`"`n`n[[actions]]`nid = `"dev`"`n"
+    Set-TestFile (Join-Path $root 'plugins.json') '{"result":{"plugins":[]}}'
+
+    # The fake keeps the state of the plugin, as the registry of Herdr does.
+    $herdr = @(
+        '@echo off'
+        'echo herdr %*>>"%NW_FAKE_LOG%"'
+        'if not "%XDG_CONFIG_HOME%"=="%NW_FAKE_CONFIG_HOME%" exit /b 9'
+        'if "%2"=="list" type "%NW_FAKE_HERDR%"'
+        'if not "%2"=="link" exit /b 0'
+        'set "NW_ENABLED=true"'
+        'if "%4"=="--disabled" set "NW_ENABLED=false"'
+        'echo {"result":{"plugins":[{"plugin_id":"herdr-compose","enabled":%NW_ENABLED%}]}}>"%NW_FAKE_HERDR%"'
+        'exit /b 0'
+    )
+
+    [System.IO.File]::WriteAllText((Join-Path $root 'bin\herdr.cmd'), ($herdr -join "`r`n") + "`r`n")
+    return $root
+}
+
+Test 'switch adds the User PATH entry one time and links the Herdr plugin' {
+    $root = New-TestHerdrMachine
+    $bin = Join-Path $root 'home\.local\bin'
+    $store = @{ Path = '%USERPROFILE%\tools;C:\Other;'; Writes = 0; Alternate = $false }
+
+    $plan = Invoke-TestRealHome -Root $root -Store $store -Command 'plan'
+    Assert-Match $plan ([regex]::Escape("Switch adds '$bin' to the User PATH."))
+    Assert-Match $plan 'Herdr has no plugin HerdrCompose; switch links'
+    $doctor = Invoke-TestRealHome -Root $root -Store $store -Command 'doctor'
+    Assert-Match $doctor ([regex]::Escape("'$bin' is not on the User PATH"))
+    Assert-Match $doctor 'Herdr has no plugin HerdrCompose'
+    Assert-True ($store.Writes -eq 0) 'Plan changed the User PATH.'
+    Assert-NoMatch (Read-TestText (Join-Path $root 'log.txt')) 'herdr plugin link' 'from plan'
+
+    Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
+    Assert-True ($store.Path -ceq "%USERPROFILE%\tools;C:\Other;$bin") "The User PATH is '$($store.Path)'."
+    Assert-Match (Read-TestText (Join-Path $root 'log.txt')) 'chezmoi apply[^\n]*\n(herdr plugin list[^\n]*\n)?herdr plugin link \S*herdr-compose --enabled'
+
+    $plan = Invoke-TestRealHome -Root $root -Store $store -Command 'plan'
+    Assert-NoMatch $plan 'Switch adds|Herdr has no plugin' 'after a switch'
+    $doctor = Invoke-TestRealHome -Root $root -Store $store -Command 'doctor'
+    Assert-NoMatch $doctor 'User PATH|Herdr has no plugin' 'after a switch'
+    Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
+    Assert-True ($store.Writes -eq 1) 'The second switch changed the User PATH.'
+}
+
+Test 'switch finds its User PATH entry in each form that Windows accepts' {
+    $root = New-TestHerdrMachine
+
+    foreach ($entry in @('%NW_TEST_ROOT%\home\.local\bin', '"%NW_TEST_ROOT%/home/.LOCAL/bin/"')) {
+        $store = @{ Path = "C:\Other;$entry"; Writes = 0; Alternate = $false }
+        Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
+        Assert-True ($store.Writes -eq 0) "Switch repeated the entry '$entry'."
+    }
+}
+
+Test 'plan continues when Herdr cannot list its plugins' {
+    $root = New-TestHerdrMachine
+    [System.IO.File]::WriteAllText((Join-Path $root 'bin\herdr.cmd'), "@exit /b 3`r`n")
+    $plan = Invoke-TestRealHome -Root $root -Store @{ Path = ''; Writes = 0; Alternate = $false } -Command 'plan'
+    Assert-Match $plan 'The check of the Herdr plugin HerdrCompose failed: .*exit code 3'
+    Assert-Match $plan 'Plan changes nothing'
+}
+
+Test 'switch keeps a disabled Herdr plugin disabled' {
+    $root = New-TestHerdrMachine
+    Set-TestFile (Join-Path $root 'plugins.json') '{"result":{"plugins":[{"plugin_id":"other","enabled":true},{"plugin_id":"herdr-compose","enabled":false}]}}'
+    $store = @{ Path = ''; Writes = 0; Alternate = $false }
+    Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
+    Assert-Match (Read-TestText (Join-Path $root 'plugins.json')) '"enabled":false'
+}
+
+Test 'an alternate home changes neither the User PATH nor the Herdr registry' {
+    $root = New-TestHerdrMachine
+    $store = @{ Path = ''; Writes = 0; Alternate = $true }
+    Assert-NoMatch (Invoke-TestRealHome -Root $root -Store $store -Command 'plan') 'Switch adds|Herdr has no plugin'
+    Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
+    Assert-True ($store.Writes -eq 0) 'The User PATH changed.'
+    Assert-NoMatch (Read-TestText (Join-Path $root 'log.txt')) '(?m)^herdr '
+}

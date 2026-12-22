@@ -116,9 +116,9 @@
 ## Ownership and deployment
 
 - WinGet DSC owns packages. chezmoi owns home files and source directories.
-- nacre-windows owns `XDG_CONFIG_HOME`, the Development junctions and its state in `%LOCALAPPDATA%\nacre-windows`.
+- nacre-windows owns `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, the Development junctions and its state in `%LOCALAPPDATA%\nacre-windows`.
 - nacre-windows owns the module versions it installs and their staging directories.
-- Leave PATH entries to package installers. Leave `$PROFILE` lines, Git identity and credentials to the operator.
+- Leave all other PATH entries to package installers. No installer owns `~/.local/bin`. Leave `$PROFILE` lines, Git identity and credentials to the operator.
 - Give each target one owner. Reject declared ownership conflicts in build. Check host-resolved module paths for ownership conflicts in preflight.
 - Never apply a source archive through a link. The archive owns its directory exactly, so it would delete the worktree.
 - Record intent in `pending.json` before a mutation. Clear it only after success.

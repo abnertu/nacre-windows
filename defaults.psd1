@@ -16,14 +16,27 @@
     Files         = @{}
 
     # Config directories from a pinned GitHub commit. Target is a directory
-    # under ConfigHome. The archive owns that whole directory.
+    # under ConfigHome. The archive owns that whole directory. HerdrPlugin also
+    # links the directory as a Herdr plugin.
     Sources       = @{
-        Neovim  = @{ Enable = $false; Repo = 'abnertu/orbit.nvim'; Target = 'nvim' }
-        WezTerm = @{ Enable = $false; Repo = 'Orbit-Lua/wezterm'; Target = 'wezterm' }
+        Neovim       = @{ Enable = $false; Repo = 'abnertu/orbit.nvim'; Target = 'nvim' }
+        WezTerm      = @{ Enable = $false; Repo = 'Orbit-Lua/wezterm'; Target = 'wezterm' }
+        HerdrCompose = @{ Enable = $false; Repo = 'abnertu/herdr-compose'; Target = 'herdr-compose'; HerdrPlugin = $true }
     }
 
     # '<Source>' = '<absolute path>' links a local worktree instead of the pin.
     Development   = @{}
+
+    # Programs without a WinGet package: one executable at the root of a GitHub
+    # release archive, placed in ~/.local/bin. lock pins the release.
+    Tools         = @{
+        ProcessCompose = @{
+            Enable     = $false
+            Repo       = 'F1bonacc1/process-compose'
+            Asset      = 'process-compose_windows_amd64.zip'
+            Executable = 'process-compose.exe'
+        }
+    }
 
     # PowerShell Gallery modules: '<Gallery id>' = @{ Enable = $true; AcceptLicense = $true }
     # or the shorthand '<Gallery id>' = $true / $false. lock pins each version.

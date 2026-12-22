@@ -13,7 +13,8 @@ Load order does not set precedence.
 | `ConfigHome` | `.config` | Home-relative config root. `switch` declares it as `XDG_CONFIG_HOME`. |
 | `Packages` | from the role | `'<WinGet id>' = $true`, `$false`, or `@{ Enable; Version; Hold; Source }`. `Hold` keeps an installed version during `upgrade system`. |
 | `Files` | all core files | `'<target>' = $false` withdraws a core home file. |
-| `Sources` | from the role | Pinned config directories: `@{ Enable; Repo; Target }`. |
+| `Sources` | from the role | Pinned config directories: `@{ Enable; Repo; Target; HerdrPlugin }`. |
+| `Tools` | from the role | Pinned programs from GitHub releases: `@{ Enable; Repo; Asset; Executable }`. |
 | `Development` | none | `'<Source>' = '<absolute path>'` links a local worktree instead of the pin. |
 | `Modules` | from the role | PowerShell Gallery modules: `'<Gallery id>' = $true`, `$false`, or `@{ Enable; AcceptLicense }`. |
 | `Doctor.Commands` | from the role | Commands that must be in exactly one PATH directory. |
@@ -47,7 +48,7 @@ The machine is that checkout or its `windows/` subdirectory, whichever holds `ma
 ## Sources
 
 A source is a config directory from one GitHub commit.
-The `minimal` role enables Neovim, and the `workstation` role adds WezTerm.
+The `minimal` role enables Neovim and HerdrCompose, and the `workstation` role adds WezTerm.
 
 - `sources.lock.json` pins the core defaults. `nacre-windows.lock.json` in the machine repository wins over them.
 - The source name `core` is reserved. Rename any source that uses it, including its lock and Development entries.
@@ -62,6 +63,52 @@ To develop a source, set its `Development` path to a local worktree.
 
 - A target is a link but the source uses its archive. Remove the link first, so that the archive cannot replace the worktree.
 - A directory is where a Development link belongs. Move the directory away first.
+
+## Tools
+
+A tool is one `.exe` file at the root of a GitHub release archive.
+Use it for a program that WinGet does not have. The `minimal` role enables ProcessCompose.
+
+```powershell
+Tools = @{
+    SomeTool = @{ Enable = $true; Repo = 'owner/some-tool'; Asset = 'some-tool_windows_amd64.zip'; Executable = 'some-tool.exe' }
+}
+```
+
+`lock <Tool>` pins the newest release and the SHA-256 checksum of its asset. `-Rev <tag>` selects another release.
+`switch` puts the file in `~/.local/bin` and adds that directory to the User PATH.
+An `upgrade system` does not change a tool, because the pin selects its version.
+
+## Herdr
+
+The `minimal` role supplies a workflow for parallel coding agents in separate Git worktrees:
+
+- [Herdr](https://herdr.dev/) and Python, from WinGet.
+- [Process Compose](https://github.com/F1bonacc1/process-compose), as a tool.
+- [herdr-compose](https://github.com/abnertu/herdr-compose), as a source: the `pcw` command and a Herdr plugin.
+- `~/.config/herdr/config.toml`, a core file. Its prefix is `alt` and the backtick key.
+
+The `pcw` command needs the default `Target` of `Sources.HerdrCompose`.
+
+Read the herdr-compose README to add services to a project. On Windows, run `pcw down` before you remove a worktree.
+
+`HerdrPlugin = $true` on a source makes `switch` link its directory into the Herdr registry.
+Such a source needs the package `Herdr.Herdr`.
+To disable the plugin, run `herdr plugin disable herdr-compose` while Herdr runs. `switch` keeps it disabled.
+
+To withdraw the workflow:
+
+1. Run `herdr plugin unlink herdr-compose`.
+2. Set these values:
+
+   ```powershell
+   Packages = @{ 'Herdr.Herdr' = $false; 'Python.Python.3.14' = $false }
+   Sources  = @{ HerdrCompose = $false }
+   Tools    = @{ ProcessCompose = $false }
+   Files    = @{ '.config/herdr/config.toml' = $false; '.local/bin/pcw' = $false; '.local/bin/pcw.cmd' = $false }
+   ```
+
+The installed programs and files stay, as for each withdrawn declaration.
 
 ## Modules
 

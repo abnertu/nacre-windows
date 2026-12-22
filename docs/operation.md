@@ -12,8 +12,9 @@ The `nacre` function of the core profile runs the same wrapper from any director
 | `switch` | Builds, then applies packages, modules and home files. |
 | `upgrade system` | Does a `switch` and also upgrades each package without `Version` or `Hold`. |
 | `doctor` | Reports drift and conflicts. Changes nothing. |
-| `lock [<Name>...]` | Pins sources and modules. A source gets the newest commit of its default branch. A module gets the newest stable Gallery version. |
+| `lock [<Name>...]` | Pins sources, tools and modules. A source gets the newest commit of its default branch. A tool gets the newest release. A module gets the newest stable Gallery version. |
 | `lock <Source> -Rev <commit>` | Pins one source to a commit. |
+| `lock <Tool> -Rev <tag>` | Pins one tool to a release. |
 | `lock <Module> -Version <version>` | Pins one module to a Gallery version. |
 | `upgrade self` | Pins the newest core on the lock's channel, then plans, asks and switches under it. Only the machine wrapper runs it. |
 | `upgrade self -Ref <branch>` | Follows a branch, such as `main`. `-Release` returns to the newest release. |
@@ -61,16 +62,16 @@ Each task has one owner:
 | Task | Owner |
 | --- | --- |
 | Package presence, versions and upgrades | WinGet DSC v3 |
-| Home files and source archives | chezmoi |
+| Home files, source archives and tools | chezmoi |
 | Installed Gallery module versions and their staging directories | nacre-windows |
-| `XDG_CONFIG_HOME`, Development junctions, and the artifacts and receipts in `%LOCALAPPDATA%\nacre-windows` | nacre-windows |
-| PATH entries | Package installers. nacre-windows only reads them. |
+| `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, links of Herdr plugins, Development junctions, and the artifacts and receipts in `%LOCALAPPDATA%\nacre-windows` | nacre-windows |
+| Other PATH entries | Package installers. nacre-windows only reads them. |
 | `$PROFILE` lines, Git identity in `~/.gitconfig`, credentials and mutable data | The operator |
 
 ## Limits
 
 - WinGet installers are not content-addressed. Pin a `Version` where you need a fixed release.
 - `switch` ensures package presence. Only `upgrade system` upgrades.
-- Sources come from GitHub only.
+- Sources and tools come from GitHub only.
 - Disabling a declaration withdraws management only. Existing packages and module versions stay.
 - The package, module and home stages run separately. A failure leaves earlier changes in place.

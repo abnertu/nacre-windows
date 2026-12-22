@@ -42,7 +42,7 @@ Test 'target names that look like chezmoi attributes stay literal' {
             $_.FullName.Substring((Join-Path $artifact 'home').Length + 1).Replace('\', '/')
         } | Sort-Object)
 
-    $expected = @('.chezmoiexternal.toml', 'd.tmpl/f', 'dot_config/x', 'dot_config/git/config', 'dot_config/powershell/profile.ps1', 'empty_literal_run_w', 'empty_z', 'g.tmpl.literal', 'literal_private_y') | Sort-Object
+    $expected = @('.chezmoiexternal.toml', 'd.tmpl/f', 'dot_config/x', 'dot_config/git/config', 'dot_config/herdr/config.toml', 'dot_config/powershell/profile.ps1', 'dot_local/bin/pcw', 'dot_local/bin/pcw.cmd', 'empty_literal_run_w', 'empty_z', 'g.tmpl.literal', 'literal_private_y') | Sort-Object
     Assert-True (($sources -join ',') -eq ($expected -join ',')) "Source names: $($sources -join ', ')"
     $receipt = Read-TestText (Join-Path $artifact 'receipt.json')
 
@@ -96,6 +96,33 @@ Test 'a pinned version and a hold are kept, and only other packages use the late
     Assert-Match $update "id: 'Git\.Git'\n      source: 'winget'\n      useLatest: true"
     Assert-Match $update "id: 'Neovim\.Neovim'\n      source: 'winget'\n      version: '0\.11\.5'\n"
     Assert-Match $update "id: 'sharkdp\.fd'\n      source: 'winget'\n(  -|$)" 'for a held package'
+}
+
+Test 'a tool becomes one executable from the pinned release asset' {
+    $settings = "    Tools = @{ Fixture = @{ Enable = `$true; Repo = 'someone/tool'; Asset = 'tool.zip'; Executable = 'tool.exe' } }"
+    $root = New-TestMachine -Settings $settings
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Tool 'Fixture' \(someone/tool, tool\.zip\) has no pin"
+
+    $sha = 'b' * 64
+    $pin = "`"Repo`": `"someone/tool`", `"Tag`": `"v1.2`", `"Asset`": `"tool.zip`", `"Sha256`": `"$sha`""
+    $lock = "{ `"Tools`": { `"Fixture`": { $pin } } }"
+    $root = New-TestMachine -Settings $settings -Lock $lock
+    $external = Read-TestText (Join-Path (Invoke-TestBuild $root) 'home\.chezmoiexternal.toml')
+    $expected = "\[`"\.local/bin/tool\.exe`"\]\n    type = `"archive-file`"\n    url = `"https://github\.com/someone/tool/releases/download/v1\.2/tool\.zip`"\n    path = `"tool\.exe`"\n    executable = true\n    checksum\.sha256 = `"$sha`""
+    Assert-Match $external $expected
+
+    $root = New-TestMachine -Settings $settings -Lock $lock -HomeFiles @{ '.local/bin/tool.exe' = 'x' }
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "'\.local/bin/tool\.exe' has two owners"
+
+    $root = New-TestMachine -Settings $settings -Lock $lock.Replace('v1.2', '../v1.2')
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "invalid tool pin for 'Fixture'"
+}
+
+Test 'a Herdr plugin needs the Herdr package' {
+    $root = New-TestMachine -Settings "    Packages = @{ 'Herdr.Herdr' = `$false }"
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Sources\.HerdrCompose is a Herdr plugin, so it needs the package 'Herdr\.Herdr'"
+    $root = New-TestMachine -Settings "    Packages = @{ 'Herdr.Herdr' = `$false }`n    Sources = @{ HerdrCompose = `$false }"
+    Invoke-TestBuild $root | Out-Null
 }
 
 function New-TestModulePin {

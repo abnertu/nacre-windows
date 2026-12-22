@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The `minimal` role supplies the Herdr workflow for separate services in each Git worktree: Herdr, Python, Process Compose, the `pcw` command, the herdr-compose plugin and a Herdr configuration.
+- `Tools` declares programs from GitHub release archives. `lock` pins the release and the checksum of its asset, and `switch` puts the program in `~/.local/bin`.
+- `HerdrPlugin` on a source links its directory as a Herdr plugin. A plugin that you disabled stays disabled.
+
+### Changed
+
+- `switch` adds `~/.local/bin` to the User PATH while a tool or a home file is in that directory. `plan` announces it, and `doctor` reports a missing entry.
+
 ## [0.1.5] - 2026-12-22
 
 ### Changed

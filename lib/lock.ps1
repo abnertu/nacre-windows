@@ -1,5 +1,6 @@
 # Lock: each enabled source resolves to one GitHub commit and the SHA-256
-# of its archive. Each enabled module resolves to one Gallery package
+# of its archive. Each enabled tool resolves to one GitHub release and the
+# SHA-256 of its asset. Each enabled module resolves to one Gallery package
 # version and its SHA-256. The machine lock wins over the core defaults
 # lock. Load common, configuration, version and gallery first.
 Set-StrictMode -Version Latest
@@ -76,23 +77,38 @@ function Get-NwModulePinErrors {
 
 function Read-NwLock {
     param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @{ Sources = @{}; Modules = @{} } }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @{ Sources = @{}; Tools = @{}; Modules = @{} } }
     $lock = Read-NwJson $Path
     if (-not ($lock -is [System.Collections.IDictionary])) { throw "'$Path' is not a JSON object." }
     if (-not $lock.ContainsKey('Sources') -or $null -eq $lock['Sources']) { $lock['Sources'] = @{} }
+    if (-not $lock.ContainsKey('Tools')) { $lock['Tools'] = @{} }
     if (-not $lock.ContainsKey('Modules')) { $lock['Modules'] = @{} }
     if (-not ($lock['Sources'] -is [System.Collections.IDictionary])) { throw "'$Path' has an invalid lock: Sources is not a map." }
+    if (-not ($lock['Tools'] -is [System.Collections.IDictionary])) { throw "'$Path' has an invalid lock: Tools is not a map." }
     if (-not ($lock['Modules'] -is [System.Collections.IDictionary])) { throw "'$Path' has an invalid lock: Modules is not a map." }
 
     foreach ($name in $lock['Sources'].Keys) {
         $pin = $lock['Sources'][$name]
 
         $valid = ($pin -is [System.Collections.IDictionary] -and
-            [string]$pin['Repo'] -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -and
+            [string]$pin['Repo'] -match $script:NwRepoPattern -and
             [string]$pin['Rev'] -match '^[0-9a-f]{40}$' -and
             [string]$pin['Sha256'] -match '^[0-9a-f]{64}$')
 
         if (-not $valid) { throw "'$Path' has an invalid pin for '$name'." }
+    }
+
+    foreach ($name in $lock['Tools'].Keys) {
+        $pin = $lock['Tools'][$name]
+
+        # Each value becomes a part of the URL in the artifact.
+        $valid = ($pin -is [System.Collections.IDictionary] -and
+            [string]$pin['Repo'] -match $script:NwRepoPattern -and
+            [string]$pin['Tag'] -match $script:NwAssetPattern -and
+            [string]$pin['Asset'] -match $script:NwAssetPattern -and
+            [string]$pin['Sha256'] -match '^[0-9a-f]{64}$')
+
+        if (-not $valid) { throw "'$Path' has an invalid tool pin for '$name'." }
     }
 
     foreach ($id in $lock['Modules'].Keys) {
@@ -125,6 +141,37 @@ function Resolve-NwSourcePins {
         }
 
         $pins[$name] = @{ Repo = $pin['Repo']; Rev = $pin['Rev']; Sha256 = $pin['Sha256'] }
+    }
+
+    return $pins
+}
+
+# The pin of each enabled tool, with its executable and its home target.
+function Resolve-NwToolPins {
+    param([System.Collections.IDictionary]$Config, [string]$CoreRoot, [string]$MachineRoot)
+    $coreLock = Read-NwLock (Join-Path $CoreRoot 'sources.lock.json')
+    $machineLock = Read-NwLock (Join-Path $MachineRoot $script:NwMachineLockName)
+    $pins = @{}
+
+    foreach ($name in (Get-NwSortedKeys $Config['Tools'])) {
+        $tool = $Config['Tools'][$name]
+        if (-not $tool['Enable']) { continue }
+
+        $pin = @($machineLock, $coreLock) |
+            ForEach-Object { $_['Tools'][$name] } |
+            Where-Object { $_ -and $_['Repo'] -ieq $tool['Repo'] -and $_['Asset'] -ceq $tool['Asset'] } |
+            Select-Object -First 1
+
+        if (-not $pin) { throw "Tool '$name' ($($tool['Repo']), $($tool['Asset'])) has no pin. Run: nacre-windows lock $name" }
+
+        $pins[$name] = @{
+            Repo       = $pin['Repo']
+            Tag        = $pin['Tag']
+            Asset      = $pin['Asset']
+            Sha256     = $pin['Sha256']
+            Executable = $tool['Executable']
+            Target     = '.local/bin/' + $tool['Executable']
+        }
     }
 
     return $pins
@@ -204,30 +251,35 @@ function Get-NwDependencyRangeErrors {
 }
 
 # Check the names and options of lock before any pin. Returns the targets:
-# @{ Kind = 'Source' | 'Module'; Key }.
+# @{ Kind = 'Source' | 'Tool' | 'Module'; Key }.
 function Assert-NwLockArguments {
     param([System.Collections.IDictionary]$Config, [string[]]$Names, [string]$Rev, [string]$Version)
-    $sources = @(Get-NwSortedKeys $Config['Sources'] | Where-Object { $Config['Sources'][$_]['Enable'] })
-    $modules = @(Get-NwSortedKeys $Config['Modules'] | Where-Object { $Config['Modules'][$_]['Enable'] })
     $targets = @()
 
-    if (-not $Names -or $Names.Count -eq 0) {
-        $targets += @($sources | ForEach-Object { @{ Kind = 'Source'; Key = $_ } })
-        $targets += @($modules | ForEach-Object { @{ Kind = 'Module'; Key = $_ } })
+    foreach ($kind in @('Source', 'Tool', 'Module')) {
+        $map = $Config["${kind}s"]
+        $targets += @(Get-NwSortedKeys $map | Where-Object { $map[$_]['Enable'] } | ForEach-Object { @{ Kind = $kind; Key = $_ } })
     }
 
-    foreach ($name in $Names) {
-        $source = @($sources | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) })
-        $module = @($modules | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) })
-        if ($source.Count -gt 0 -and $module.Count -gt 0) { throw "'$name' is both an enabled source and an enabled module." }
-        if ($source.Count -gt 0) { $targets += @{ Kind = 'Source'; Key = $source[0] }; continue }
-        if ($module.Count -gt 0) { $targets += @{ Kind = 'Module'; Key = $module[0] }; continue }
-        throw "'$name' is not an enabled source or module. Enabled sources: $($sources -join ', '). Enabled modules: $($modules -join ', ')."
+    if ($Names) {
+        $enabled = $targets
+
+        $targets = @(foreach ($name in $Names) {
+                $match = @($enabled | Where-Object { [string]::Equals($_.Key, $name, [StringComparison]::OrdinalIgnoreCase) })
+                if ($match.Count -gt 1) { throw "'$name' is the name of more than one enabled $(($match | ForEach-Object { $_.Kind.ToLowerInvariant() }) -join ' and ')." }
+
+                if ($match.Count -eq 0) {
+                    $known = $enabled | ForEach-Object { "$($_.Key) ($($_.Kind.ToLowerInvariant()))" }
+                    throw "'$name' is not an enabled source, tool or module. Enabled: $($known -join ', ')."
+                }
+
+                $match[0]
+            })
     }
 
     if ($Rev -and $Version) { throw '-Rev and -Version cannot be used together.' }
     $one = ($null -ne $Names -and $Names.Count -eq 1)
-    if ($Rev -and (-not $one -or $targets[0].Kind -ne 'Source')) { throw '-Rev needs exactly one source name.' }
+    if ($Rev -and (-not $one -or $targets[0].Kind -eq 'Module')) { throw '-Rev needs exactly one source or tool name.' }
 
     if ($Version) {
         if (-not $one -or $targets[0].Kind -ne 'Module') { throw '-Version needs exactly one module name.' }
@@ -244,8 +296,23 @@ function Get-NwArchivePin {
     $file = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
 
     try {
-        Save-NwGitHubArchive -Repo $Repo -Rev $Rev -OutFile $file
+        Save-NwGitHubFile -Uri (Get-NwArchiveUrl -Repo $Repo -Rev $Rev) -OutFile $file
         return @{ Repo = $Repo; Rev = $Rev; Sha256 = Get-NwFileSha256 $file }
+    } finally {
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    }
+}
+
+# Pin the asset of the release Tag, or of the newest release.
+function Get-NwToolPin {
+    param([string]$Repo, [string]$Asset, [string]$Tag)
+    if (-not $Tag) { $Tag = Resolve-NwGitHubRelease -Repo $Repo }
+    if ($Tag -notmatch $script:NwAssetPattern) { throw "'$Tag' is not a usable release tag of '$Repo'." }
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.asset')
+
+    try {
+        Save-NwGitHubFile -Uri (Get-NwAssetUrl -Repo $Repo -Tag $Tag -Asset $Asset) -OutFile $file
+        return @{ Repo = $Repo; Tag = $Tag; Asset = $Asset; Sha256 = Get-NwFileSha256 $file }
     } finally {
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
     }
@@ -320,8 +387,9 @@ function Write-NwLockFile {
     }
 }
 
-# Pin the named sources and modules, or every enabled one. A source takes
-# the newest commit of its default branch or -Rev. A module takes the
+# Pin the named sources, tools and modules, or every enabled one. A source
+# takes the newest commit of its default branch or -Rev. A tool takes the
+# newest release or the release tag -Rev. A module takes the
 # newest stable version or -Version. LowerLockPaths are the locks that the
 # target lock wins over, for the dependency check.
 function Lock-NwPins {
@@ -355,6 +423,22 @@ function Lock-NwPins {
                     $messages += "$key is current at $($pin['Rev'])."
                 } else {
                     $messages += "$key ($repo): $previous -> $($pin['Rev'])"
+                }
+
+                continue
+            }
+
+            if ($target.Kind -eq 'Tool') {
+                $tool = $Config['Tools'][$key]
+                $pin = Get-NwToolPin -Repo $tool['Repo'] -Asset $tool['Asset'] -Tag $Rev
+                $previous = $null
+                if ($lock['Tools'].ContainsKey($key)) { $previous = $lock['Tools'][$key]['Tag'] }
+                $lock['Tools'][$key] = $pin
+
+                if ($previous -eq $pin['Tag']) {
+                    $messages += "$key is current at $previous."
+                } else {
+                    $messages += "$key ($($tool['Repo'])): $previous -> $($pin['Tag'])"
                 }
 
                 continue

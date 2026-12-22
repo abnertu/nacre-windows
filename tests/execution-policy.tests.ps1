@@ -116,6 +116,8 @@ Test 'the native probe distinguishes a preview from a write' {
 Test 'plan and doctor report policy changes and switch stops at a policy blocker' {
     . (Join-Path $script:CoreRoot 'lib\deploy.ps1')
     . (Join-Path $script:CoreRoot 'lib\doctor.ps1')
+    . (Join-Path $script:CoreRoot 'lib\user-path.ps1')
+    . (Join-Path $script:CoreRoot 'lib\herdr-plugin.ps1')
     $root = New-TestRoot
     $messages = [System.Collections.Generic.List[string]]::new()
     $proposed = 'Switch sets the PowerShell Desktop CurrentUser execution policy to RemoteSigned.'
@@ -130,6 +132,8 @@ Test 'plan and doctor report policy changes and switch stops at a policy blocker
     function Get-NwSourceIssues { return , @() }
 
     function Get-NwConfigHomeState { return @{ State = 'alternate' } }
+
+    function Test-NwAlternateHome { return $true }
 
     function Get-NwStateRoot { return $root }
 

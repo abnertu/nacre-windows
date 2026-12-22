@@ -155,14 +155,15 @@ Test 'lock leaves a dependency without a pin or not enabled to build' {
 Test 'lock checks the names and options before any pin' {
     $config = @{
         Sources = @{ Neovim = @{ Enable = $true }; Both = @{ Enable = $true }; Off = @{ Enable = $false } }
+        Tools   = @{ Bar = @{ Enable = $true } }
         Modules = @{ Foo = @{ Enable = $true }; both = @{ Enable = $true } }
     }
 
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Foo') -Rev 'main' } '-Rev needs exactly one source name'
+    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Foo') -Rev 'main' } '-Rev needs exactly one source or tool name'
     Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Neovim') -Version '1.0' } '-Version needs exactly one module name'
     Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Neovim') -Rev 'main' -Version '1.0' } '-Rev and -Version cannot be used together'
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('BOTH') } "'BOTH' is both an enabled source and an enabled module"
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Off') } "'Off' is not an enabled source or module"
+    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('BOTH') } "'BOTH' is the name of more than one enabled source and module"
+    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Off') } "'Off' is not an enabled source, tool or module"
     $targets = Assert-NwLockArguments -Config $config -Names @('foo') -Version '2.4'
     Assert-True ($targets.Count -eq 1 -and $targets[0].Kind -eq 'Module' -and $targets[0].Key -ceq 'Foo') 'The module target is wrong.'
 }
@@ -175,15 +176,39 @@ Test 'a source revision resolves a ref to the pinned commit' {
             return ('c' * 40)
         }
 
-        function Save-NwGitHubArchive {
-            param([string]$Repo, [string]$Rev, [string]$OutFile)
-            Assert-True ($Rev -ceq ('c' * 40)) 'The archive was requested by ref instead of commit.'
+        function Save-NwGitHubFile {
+            param([string]$Uri, [string]$OutFile)
+            Assert-True ($Uri.Contains('c' * 40)) 'The archive was requested by ref instead of commit.'
             [IO.File]::WriteAllText($OutFile, 'fixture archive')
         }
 
         $pin = Get-NwArchivePin -Repo 'fixture/source' -Rev 'main'
         Assert-True ($pin['Rev'] -ceq ('c' * 40)) 'The lock would store a mutable ref.'
     }
+}
+
+Test 'lock pins a tool to the newest release or to a named one' {
+    $settings = "    Tools = @{ Fixture = @{ Enable = `$true; Repo = 'someone/tool'; Asset = 'tool.zip'; Executable = 'tool.exe' } }"
+    $root = New-TestMachine -Settings $settings
+
+    $web = Start-TestWeb @{
+        '/repos/someone/tool/releases/latest'           = '{"tag_name":"v2.0"}'
+        '/someone/tool/releases/download/v2.0/tool.zip' = 'new'
+        '/someone/tool/releases/download/v1.0/tool.zip' = 'old'
+    }
+
+    try {
+        Assert-Success (Invoke-Nw -Root $root -Arguments @('lock', 'Fixture') -Environment $web.Environment)
+        $pin = (Read-TestLock $root)['Tools']['Fixture']
+        Assert-True ($pin['Tag'] -ceq 'v2.0' -and $pin['Sha256'] -ceq (Get-NwTextSha256 'new')) 'lock did not pin the newest release.'
+        Assert-Success (Invoke-Nw -Root $root -Arguments @('lock', 'Fixture', '-Rev', 'v1.0') -Environment $web.Environment)
+        $pin = (Read-TestLock $root)['Tools']['Fixture']
+        Assert-True ($pin['Tag'] -ceq 'v1.0' -and $pin['Sha256'] -ceq (Get-NwTextSha256 'old')) 'lock did not pin the named release.'
+    } finally {
+        Stop-TestWeb $web
+    }
+
+    Invoke-TestBuild $root | Out-Null
 }
 
 Test 'module lock preserves JSON strings and fractional metadata' {
@@ -241,5 +266,5 @@ Test 'the machine wrapper forwards an explicit Gallery module version' {
     Assert-Success (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', 'Foo', '-OverrideCore', $script:CoreRoot, '-Version', '1.0') -Environment @{ NACRE_WINDOWS_GALLERY = $gallery })
     Assert-True ((Read-TestLock $root)['Modules']['Foo']['Version'] -ceq '1.0') 'The wrapper pinned the latest version.'
     $similar = 'F' + [char]0x00AD + 'oo'
-    Assert-Failure (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', $similar, '-OverrideCore', $script:CoreRoot) -Environment @{ NACRE_WINDOWS_GALLERY = $gallery }) 'not an enabled source or module'
+    Assert-Failure (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', $similar, '-OverrideCore', $script:CoreRoot) -Environment @{ NACRE_WINDOWS_GALLERY = $gallery }) 'not an enabled source, tool or module'
 }

@@ -27,6 +27,12 @@
     #     WezTerm = $false
     # }
 
+    # Add a program from a GitHub release archive. Pin its release with:
+    #   .\nacre.ps1 lock <Tool>
+    # Tools = @{
+    #     SomeTool = @{ Enable = $true; Repo = 'owner/some-tool'; Asset = 'some-tool.zip'; Executable = 'some-tool.exe' }
+    # }
+
     # Link a local worktree instead of the pinned source.
     # Development = @{ Neovim = 'C:\Users\you\codebase\your-nvim' }
 

@@ -12,8 +12,9 @@
                 agreement and skips the chezmoi prompts. Other commands
                 accept -Yes and ignore it.
       doctor    Report drift and conflicts. Changes nothing.
-      lock      Pin sources and modules: lock [<Name>...] [-Rev <commit>] [-Version <version>].
+      lock      Pin sources, tools and modules: lock [<Name>...] [-Rev <ref>] [-Version <version>].
                 A source takes the newest commit of its default branch, or
+                -Rev. A tool takes the newest release, or the release tag
                 -Rev. A module takes the newest stable Gallery version, or
                 -Version. Each option needs exactly one name of its kind.
       version   Print the core version.
@@ -49,7 +50,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $coreRoot = $PSScriptRoot
 
-foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock', 'build', 'modules', 'execution-policy', 'deploy', 'doctor')) {
+foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock', 'build', 'modules', 'execution-policy', 'user-path', 'herdr-plugin', 'deploy', 'doctor')) {
     . (Join-Path (Join-Path $coreRoot 'lib') "$name.ps1")
 }
 

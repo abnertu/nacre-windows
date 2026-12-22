@@ -209,6 +209,10 @@ function Invoke-NwDoctor {
         $issues += "XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'."
     }
 
+    $directory = Get-NwUserPathAddition $build
+    if ($directory) { $issues += "'$directory' is not on the User PATH. Run switch." }
+    $issues += @(Get-NwHerdrPluginDrift $build)
+
     # An alternate home is isolated from persistent user and machine settings.
     if (-not (Test-NwAlternateHome)) { $issues += Get-NwEnvironmentIssues }
 

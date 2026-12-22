@@ -1,5 +1,6 @@
 # Core tools, shell and development tools: Git, the home file engine,
-# PowerShell 7 and Neovim with its tool chain.
+# PowerShell 7, Neovim with its tool chain, and Herdr with separate services
+# for each Git worktree.
 @{
     Packages = @{
         'Git.Git'                     = $true
@@ -15,9 +16,16 @@
         'BurntSushi.ripgrep.MSVC'     = $true
         'sharkdp.fd'                  = $true
         'junegunn.fzf'                = $true
+        'Herdr.Herdr'                 = $true
+        # herdr-compose is a Python program.
+        'Python.Python.3.14'          = $true
     }
     Sources  = @{
-        Neovim = $true
+        Neovim       = $true
+        HerdrCompose = $true
+    }
+    Tools    = @{
+        ProcessCompose = $true
     }
     Modules  = @{
         PSReadLine = $true

@@ -3,14 +3,14 @@
 Test 'machine settings override role defaults key by key' {
     $root = New-TestMachine -Settings @"
     Packages = @{
-        'Casey.Just'    = `$false
-        'Notion.Notion' = `$true
+        'Casey.Just'        = `$false
+        'Obsidian.Obsidian' = `$true
     }
 "@
 
     $document = Read-TestText (Join-Path (Invoke-TestBuild $root) 'configuration.winget')
     Assert-NoMatch $document "id: 'Casey\.Just'" 'after the machine withdrew it'
-    Assert-Match $document "id: 'Notion\.Notion'" 'after the machine added it'
+    Assert-Match $document "id: 'Obsidian\.Obsidian'" 'after the machine added it'
     Assert-Match $document "id: 'Git\.Git'" 'from the minimal role'
     Assert-Match $document "id: 'wez\.wezterm'" 'from the default workstation role'
 }
