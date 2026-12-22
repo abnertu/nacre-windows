@@ -20,7 +20,7 @@ Test 'upgrade system -Yes upgrades packages and skips prompts' {
     Assert-Match $result.Log 'configuration-update\.winget --accept-configuration-agreements'
     Assert-NoMatch $result.Log '--interactive'
 
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('update')) 'does not belong to the set'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('update')) 'build,plan,switch,upgrade'
 
     foreach ($arguments in @(@('upgrade'), @('upgrade', 'everything'))) {
         Assert-Failure (Invoke-Nw -Root $root -Arguments $arguments) 'Usage: upgrade system'
