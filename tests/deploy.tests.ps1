@@ -39,8 +39,9 @@ Test 'a declined WinGet agreement applies nothing and exits cleanly' {
 
 Test 'a failed package stage stops before the home stage and doctor reports it' {
     $root = New-TestMachine -WithoutRoleModules
-    $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '3' }
-    Assert-Failure $result 'exit code 3'
+    $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '-2147467259' }
+    Assert-Failure $result '0x80004005'
+    Assert-Failure $result 'winget --info'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (Test-Path (Join-Path $root 'state\pending.json')) 'No pending marker after a failed switch.'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'A failed switch recorded an artifact.'

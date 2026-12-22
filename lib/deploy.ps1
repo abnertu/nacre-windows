@@ -243,7 +243,11 @@ function Invoke-NwDeployment {
         return
     }
 
-    if ($script:NwExitCode -ne 0) { throw "'winget $($arguments -join ' ')' failed with exit code $($script:NwExitCode)." }
+    if ($script:NwExitCode -ne 0) {
+        # WinGet documents its errors in hexadecimal, and only its logs hold the cause.
+        $code = '{0} (0x{0:X8})' -f $script:NwExitCode
+        throw "'winget $($arguments -join ' ')' failed with exit code $code. Run 'winget --info' and read the newest files in its Logs directory."
+    }
 
     Update-NwProcessPath
 
