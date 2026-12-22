@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-22
+
+### Changed
+
+- When `winget configure` fails, `switch` also shows the hexadecimal code, such as `0x80004005`, and tells you how to find the WinGet logs.
+- The help and the operation guide state that `-Yes` acts only in `switch`, `upgrade system` and `upgrade self`. Other commands ignore it, as before.
+- The README states the license as GPL-3.0-or-later.
+
+### Fixed
+
+- `help` shows the help text of the commands. It printed only the syntax.
+
 ## [0.1.4] - 2026-11-25
 
 ### Fixed
@@ -50,7 +62,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `lock core`; run `upgrade self`.
 
-[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.1.4...HEAD
+[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.1.5...HEAD
+[0.1.5]: https://github.com/abnertu/nacre-windows/compare/0.1.4...0.1.5
 [0.1.4]: https://github.com/abnertu/nacre-windows/compare/0.1.3...0.1.4
 [0.1.3]: https://github.com/abnertu/nacre-windows/compare/0.1.2...0.1.3
 [0.1.2]: https://github.com/abnertu/nacre-windows/compare/0.1.1...0.1.2
