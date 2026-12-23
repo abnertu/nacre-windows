@@ -28,8 +28,10 @@ function Set-NwUserPath {
     }
 
     # Explorer reads the registry again after this broadcast, which .NET sends
-    # with each change of a variable, also of one that does not exist.
-    [Environment]::SetEnvironmentVariable('NACRE_WINDOWS_BROADCAST', $null, 'User')
+    # with each change of a variable, also of one that does not exist. For a
+    # string parameter PowerShell turns $null into "", which .NET 9 and later
+    # store as an empty variable.
+    [Environment]::SetEnvironmentVariable('NACRE_WINDOWS_BROADCAST', [NullString]::Value, 'User')
 }
 
 function Test-NwPathEntry {
