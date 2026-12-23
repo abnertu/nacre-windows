@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `minimal` role supplies the Herdr workflow for separate services in each Git worktree: Herdr, Python, Process Compose, the `pcw` command, the herdr-compose plugin and a Herdr configuration.
 - `Tools` declares programs from GitHub release archives. `lock` pins the release and the checksum of its asset, and `switch` puts the program in `~/.local/bin`.
 - `HerdrPlugin` on a source links its directory as a Herdr plugin. A plugin that you disabled stays disabled.
+- The `minimal` role has the command-line tools of nacre: bat, btop, chafa, fastfetch, gum, jq, lazygit, lsd, 7-Zip, pnpm, tldr, wget and yt-dlp. The profile defines `l`, `la`, `ll` and `lt` with lsd.
+- The `workstation` role has the desktop programs of nacre: Zen Browser, Vesktop, Vicinae, Sunshine, mpv, ImageMagick, cava, Claude Desktop, Claude Code, Codex, Tailscale and Podman. Sunshine and Tailscale install a service.
 - `status` prints the checkout, the core, the last switch and pending work.
 - `packages` lists each declared package with its owner, state and version, and each package that no layer declares. `-Json` prints one JSON object.
 

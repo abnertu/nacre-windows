@@ -24,6 +24,17 @@ if (Test-Path -LiteralPath $nacreProfileDirectory) {
 
 Remove-Variable -Name nacreProfileDirectory, nacreProfileFile -ErrorAction SilentlyContinue
 
+# The listing shortcuts of nacre.
+if (Get-Command lsd -CommandType Application -ErrorAction SilentlyContinue) {
+    function l { lsd -l @args }
+
+    function la { lsd -a @args }
+
+    function ll { lsd -al @args }
+
+    function lt { lsd --tree @args }
+}
+
 # nacre runs the machine wrapper from any directory. The checkout is
 # NACRE_DIR, else ~/.config/nacre; the machine is the checkout or its
 # windows/ subdirectory, whichever holds machine.psd1.
