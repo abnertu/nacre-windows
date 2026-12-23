@@ -6,7 +6,7 @@ Declare an existing Windows machine in one PowerShell data file.
 
 ![A plan with three missing packages, a switch that installs them, and a plan with no missing package](docs/assets/demo.gif)
 
-Recorded on a GitHub-hosted Windows runner by [the demo recorder](docs/assets/demo/README.md). The switch plays at 10x.
+The switch plays at 10x.
 
 ## What it does
 
