@@ -25,6 +25,10 @@ WinGet DSC needs about 9 s for each package that differs, and the time of its in
 When a WinGet query fails twice, WinGet DSC checks every declared package.
 The first run of WinGet DSC can install its processor.
 
+Before WinGet starts, the command lists each change with a number. WinGet then shows the number of the current package.
+An installer can ask for elevation in a window behind the terminal. The run waits until you answer.
+When you decline, that package fails and the others continue. Run the command again for the packages that still differ.
+
 To try a local core, add `-OverrideCore <path>`. Then publish the change and run `upgrade self`.
 
 ## Inspect the machine

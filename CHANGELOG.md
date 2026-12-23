@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking:** the setting `Doctor` is now `Checkhealth`.
 - `help` prints the same English text on each host.
 - `switch` and `upgrade system` ask WinGet first which packages are missing, wrongly pinned or outdated, and configure only those. A run without such a package needs seconds, not minutes.
+- `switch` and `upgrade system` name each stage, list each package change before it starts, and show its number while WinGet works. They say that an installer can wait for an elevation prompt.
 - `switch` adds `~/.local/bin` to the User PATH while a tool or a home file is in that directory. `plan` announces it, and `checkhealth` reports a missing entry.
 
 ### Fixed

@@ -248,8 +248,10 @@ function Invoke-NwDeployment {
         throw 'chezmoi is not on PATH after the package stage. Declare twpayne.chezmoi or install chezmoi.'
     }
 
+    if ($Build.Modules.Count -gt 0) { Write-Host '==> PowerShell modules' }
     Set-NwModulePolicies $build
     Install-NwModules $ModuleState
+    Write-Host '==> Home files'
     Set-NwSourceLinks $build
     $apply = @('apply') + (Get-NwChezmoiArguments $build.Path)
     # Interactive apply asks before it replaces a file that differs.

@@ -6,7 +6,7 @@ Test 'switch applies the built artifact and records it' {
     $result = Invoke-Nw -Root $root -Arguments @('switch')
     Assert-Success $result
     $escaped = [regex]::Escape($artifact)
-    Assert-Match $result.Log "winget configure -f $escaped\\configuration\.winget"
+    Assert-Match $result.Log 'winget configure -f \S*state\\packages\.winget'
     Assert-Match $result.Log "chezmoi apply --source $escaped\\home --destination .* --interactive"
     $current = Read-TestText (Join-Path $root 'state\current.json')
     Assert-Match $current ([regex]::Escape((Split-Path -Leaf $artifact)))
@@ -17,7 +17,7 @@ Test 'upgrade system -Yes upgrades packages and skips prompts' {
     $root = New-TestMachine -WithoutRoleModules
     $result = Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes')
     Assert-Success $result
-    Assert-Match $result.Log 'configuration-update\.winget --accept-configuration-agreements'
+    Assert-Match $result.Log 'packages\.winget --suppress-initial-details --accept-configuration-agreements'
     Assert-NoMatch $result.Log '--interactive'
 
     Assert-Failure (Invoke-Nw -Root $root -Arguments @('update')) "Unknown command 'update'"
@@ -40,7 +40,7 @@ Test 'switch and upgrade system skip WinGet when each package is installed and c
         $result = Invoke-Nw -Root $root -Arguments $arguments -Environment $environment
         Assert-Success $result
         Assert-NoMatch $result.Log 'winget configure' "from $arguments"
-        Assert-Match $result.Output 'Packages: each declared package is installed'
+        Assert-Match $result.Output 'Each declared package is installed'
         Assert-Match $result.Log 'chezmoi apply'
     }
 }
@@ -65,7 +65,16 @@ Test 'switch configures only missing packages and wrong pinned versions' {
 
 Test 'upgrade system also configures outdated packages without a pin or a hold' {
     $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ $script:DriftPackages }"
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment (New-TestDriftEnvironment $root))
+    $result = Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment (New-TestDriftEnvironment $root)
+    Assert-Success $result
+    # WinGet prints the name of a unit when it starts.
+    $names = @([regex]::Matches((Read-TestText (Join-Path $root 'log.txt.configure')), "(?m)^    name: '(.+)'") | ForEach-Object { $_.Groups[1].Value })
+    $expected = @('1/4 install Fixture.HeldMissing', '2/4 install Fixture.Missing', '3/4 upgrade Fixture.Old', '4/4 change Fixture.Pinned')
+    Assert-True (($names -join ';') -ceq ($expected -join ';')) "The units have the names '$($names -join ';')'."
+    foreach ($line in $expected) { Assert-Match $result.Output "(?m)^  $([regex]::Escape($line))" }
+    Assert-Match $result.Output '(?m)^  4/4 change Fixture\.Pinned 1\.0 -> 2\.0'
+    Assert-Match $result.Output 'elevation'
+    Assert-Match $result.Output '(?s)==> Packages.*==> Home files'
     $ids = Get-TestConfiguredIds $root
     Assert-True ($ids -eq 'Fixture.HeldMissing Fixture.Missing Fixture.Old Fixture.Pinned') "Upgrade configured '$ids'."
 }
@@ -88,6 +97,7 @@ Test 'a WinGet query that fails runs again, then every package is configured' {
     $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment $environment
     Assert-Success $result
     Assert-Match (Get-TestConfiguredIds $root) 'Fixture\.Missing .*Git\.Git'
+    Assert-Match $result.Log 'winget configure -f \S*\\configuration\.winget'
     Assert-Match $result.Output 'WinGet query failed'
 }
 
@@ -152,7 +162,7 @@ Test 'the machine wrapper runs the core from -OverrideCore and forwards argument
     $wrapper = Join-Path $root 'machine\nacre.ps1'
     $result = Invoke-TestScript -Root $root -Script $wrapper -Arguments @('upgrade', 'system', '-OverrideCore', $script:CoreRoot, '-Yes')
     Assert-Success $result
-    Assert-Match $result.Log 'configuration-update\.winget --accept-configuration-agreements'
+    Assert-Match $result.Log 'packages\.winget --suppress-initial-details --accept-configuration-agreements'
 }
 
 # Run a command in this process as for the real home, with a fake Herdr and a

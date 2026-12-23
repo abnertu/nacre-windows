@@ -64,7 +64,7 @@ $story = @(
         Beats = @(
             @{
                 Command = '.\nacre.ps1 switch -Yes'
-                Shows   = @('Set User XDG_CONFIG_HOME to', 'Switched to ')
+                Shows   = @('Set User XDG_CONFIG_HOME to', '3 of 3 packages need a change:', '3/3 install twpayne.chezmoi', 'Switched to ')
                 Lacks   = @()
             }
         )
