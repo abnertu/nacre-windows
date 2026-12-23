@@ -2,6 +2,7 @@
 # that run before lock writes.
 
 . (Join-Path $script:CoreRoot 'lib\common.ps1')
+. (Join-Path $script:CoreRoot 'lib\github.ps1')
 . (Join-Path $script:CoreRoot 'lib\configuration.ps1')
 . (Join-Path $script:CoreRoot 'lib\version.ps1')
 . (Join-Path $script:CoreRoot 'lib\gallery.ps1')

@@ -191,9 +191,7 @@ Test 'build rejects a missing pin, an unaccepted license and inconsistent depend
 }
 
 Test 'build keys a module pin by its canonical Id for any spelling of the setting' {
-    foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock', 'build')) {
-        . (Join-Path (Join-Path $script:CoreRoot 'lib') "$name.ps1")
-    }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:CoreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
     $ids = @()
 

@@ -21,9 +21,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $coreRoot = Split-Path -Parent $PSScriptRoot
 
-foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock')) {
-    . (Join-Path (Join-Path $coreRoot 'lib') "$name.ps1")
-}
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
 $defaults = (Read-NwLayer -Path (Join-Path $coreRoot 'defaults.psd1')).Layer
 # Roles enable the defaults; pin each declared one.

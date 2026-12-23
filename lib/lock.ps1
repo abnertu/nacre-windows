@@ -2,7 +2,7 @@
 # of its archive. Each enabled tool resolves to one GitHub release and the
 # SHA-256 of its asset. Each enabled module resolves to one Gallery package
 # version and its SHA-256. The machine lock wins over the core defaults
-# lock. Load common, configuration, version and gallery first.
+# lock.
 Set-StrictMode -Version Latest
 
 $script:NwMachineLockName = 'nacre-windows.lock.json'

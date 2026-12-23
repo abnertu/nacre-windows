@@ -2,10 +2,6 @@
 # The two stages share no rollback transaction.
 Set-StrictMode -Version Latest
 
-# WINGET_CONFIG_ERROR_WARNING_NOT_ACCEPTED (0x8A15C00B): the user declined the
-# configuration agreement or a warning.
-$script:NwWinGetAgreementDeclined = -1978286069
-
 function Get-NwChezmoiArguments {
     param([string]$ArtifactPath)
     $state = Get-NwStateRoot
@@ -235,23 +231,13 @@ function Invoke-NwDeployment {
 
     Set-NwConfigHome $build.Config
 
-    $document = 'configuration.winget'
-    if ($Update) { $document = 'configuration-update.winget' }
-    $arguments = @('configure', '-f', (Join-Path $build.Path $document))
-    if ($Yes) { $arguments += '--accept-configuration-agreements' }
-    Invoke-NwNative -Command 'winget' -Arguments $arguments -AllowFailure
+    Invoke-NwPackageStage -Build $Build -Update:$Update -Yes:$Yes
 
     if ($script:NwExitCode -eq $script:NwWinGetAgreementDeclined) {
         # WinGet applied nothing; this switch did not start.
         Remove-Item -LiteralPath $pending -Force
         Write-Host 'Not applied: the WinGet configuration agreement was declined. Run switch again and accept it, or add -Yes.'
         return
-    }
-
-    if ($script:NwExitCode -ne 0) {
-        # WinGet documents its errors in hexadecimal, and only its logs hold the cause.
-        $code = '{0} (0x{0:X8})' -f $script:NwExitCode
-        throw "'winget $($arguments -join ' ')' failed with exit code $code. Run 'winget --info' and read the newest files in its Logs directory."
     }
 
     Add-NwUserPath $Build

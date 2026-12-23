@@ -50,9 +50,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $coreRoot = $PSScriptRoot
 
-foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock', 'build', 'modules', 'execution-policy', 'user-path', 'herdr-plugin', 'deploy', 'doctor')) {
-    . (Join-Path (Join-Path $coreRoot 'lib') "$name.ps1")
-}
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
 if ($Command -eq 'help') {
     Get-Help $PSCommandPath -Detailed

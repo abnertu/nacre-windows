@@ -96,9 +96,7 @@ Test 'the machine wrapper runs the core from -OverrideCore and forwards argument
 function Invoke-TestRealHome {
     param([string]$Root, [hashtable]$Store, [string]$Command)
 
-    foreach ($name in @('common', 'configuration', 'version', 'gallery', 'lock', 'build', 'modules', 'execution-policy', 'user-path', 'herdr-plugin', 'deploy', 'doctor')) {
-        . (Join-Path (Join-Path $script:CoreRoot 'lib') "$name.ps1")
-    }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:CoreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
     function Test-NwAlternateHome { return $Store.Alternate }
 
