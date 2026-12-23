@@ -1,54 +1,72 @@
 # Record the demo
 
-The `Record Demo` workflow records `docs/assets/demo.gif` on a GitHub-hosted Windows runner.
-[record.ps1](record.ps1) installs three packages and writes home files there. It refuses to run outside GitHub Actions.
+[record-in-sandbox.ps1](record-in-sandbox.ps1) records `docs/assets/demo.gif` in Windows Sandbox on a Windows workstation.
+The recording installs three packages and writes home files. Sandbox discards each of these changes when it closes.
 
 | Scene | Tape | Speed | Story |
 | --- | --- | --- | --- |
 | 1 | [scene-1.tape](scene-1.tape) | 1x | `plan` lists three missing packages and the `XDG_CONFIG_HOME` change. |
-| 2 | [scene-2.tape](scene-2.tape) | 10x | `switch -Yes` installs the packages and applies the home files. The WinGet DSC processor is already installed. |
+| 2 | [scene-2.tape](scene-2.tape) | 10x | `switch -Yes` installs the packages and applies the home files. |
 | 3 | [scene-3.tape](scene-3.tape) | 1x | `plan` reports no missing package. `Get-Content` shows one home file. |
 
-The first `plan` shows no home diff, because the runner has no chezmoi before the switch.
+The first `plan` shows no home diff, because Sandbox has no chezmoi before the switch.
+
+## Requirements
+
+- Windows 11 Pro, Enterprise or Education with the feature `Containers-DisposableClientVM`. Enable it as an administrator and restart.
+- PowerShell 7 and Git.
+- 8 GB of free memory and 2 GB of free disk space.
+- No open Windows Sandbox. Only one can run.
+
+The workstation needs no VHS and no ffmpeg. [tools.psd1](tools.psd1) pins each tool by address and checksum, and Sandbox installs them.
 
 ## Record
 
-1. Commit the recorder, the tapes and the workflow. Push the commit to `main`.
-2. Start the workflow and wait for it:
+1. Commit the recorder and the tapes. Push the commit to `main`.
+2. Run the recorder:
 
-   ```bash
-   gh workflow run record-demo.yml --ref main
-   gh run watch "$(gh run list --workflow record-demo.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+   ```powershell
+   pwsh -NoProfile -File docs/assets/demo/record-in-sandbox.ps1
    ```
 
-3. Download the `recording` artifact with `gh run download <run id> --name recording`.
-4. Search `transcript.txt` and each `scene-N.ascii` for `@<hostname>`, with the hostname of your machine.
-5. Inspect the first, the middle and the last frame of `demo.gif`.
-6. Copy `demo.gif` to `docs/assets/demo.gif` and commit it.
-7. Write `Recorded from commit <sha>.` in the commit body, with the commit in `verify.txt`.
+3. Inspect the first, the middle and the last frame of `docs/assets/demo.gif`, and the frame of each proof beat.
+4. Commit `demo.gif`. Write `Recorded from commit <sha>.` in the commit body.
 
-The workflow has no other trigger, and it stops on a ref other than `main`.
-A WinGet failure on the runner rejects the recording. Start the workflow again.
-The hidden bootstrap covers only the first initialization of the WinGet DSC processor. The recorded switch initializes the configuration system again, and it can still fail.
-It pins [VHS](https://github.com/charmbracelet/vhs) 2.0.0 by checksum. Chocolatey supplies ffmpeg, and `verify.txt` records its version.
+The recorder refuses a worktree with changes and a commit that is not on `main` of the GitHub repository.
+`-Rehearse` records a commit of any pushed branch and publishes nothing. The demo machine downloads the core from GitHub, so the commit must be there.
+A WinGet failure in Sandbox rejects the recording. Run the recorder again.
 
 ## What a run does
 
-1. It checks each tape against the story in `record.ps1`.
-2. It sets `logging.level` to `verbose` in the WinGet settings file. Each later WinGet call of the job logs at that level.
-3. It copies `templates/machine` into a new Git repository and declares the demo machine.
-4. It runs `.\nacre.ps1 upgrade self -Rev <commit>` without a console, and commits the lock.
-5. It runs [bootstrap.ps1](bootstrap.ps1) on the `configuration.winget` of the demo artifact. This installs the WinGet DSC processor.
-6. It runs each tape in VHS. Each tape is a new shell, as a new terminal is.
-7. It joins the three scene GIFs with ffmpeg, and reads the host state.
-8. It runs [collect-logs.ps1](collect-logs.ps1), also when an earlier step stopped the run. It copies the WinGet logs and exports the event logs independently, and reports each error after both.
-9. It runs the gates. A failed gate renames `demo.gif` to `rejected.gif`, and the job fails.
+On the workstation, `record-in-sandbox.ps1` does these actions:
+
+1. It checks the refusals.
+2. It downloads the tools to a cache in the temporary directory, and checks each checksum.
+3. It clones the commit, and starts Sandbox with the clone and the tools as read-only directories.
+4. It waits until the setup script ends the recording and shuts Sandbox down.
+5. It checks `accepted.json` and runs the identifier gate for the account and the hostname of the workstation.
+6. It replaces `docs/assets/demo.gif`.
+
+In Sandbox, [sandbox-setup.ps1](sandbox-setup.ps1) installs PowerShell 7, Git, VHS, ffmpeg, WinGet, the DSC processor and the Visual C++ runtime.
+It also sets the display language to English. Then [record.ps1](record.ps1) does these actions:
+
+1. It checks that it runs in Sandbox, with [assert-sandbox.ps1](assert-sandbox.ps1).
+2. It checks each tape against the story in `record.ps1`.
+3. It writes the WinGet settings: `logging.level` is `verbose`, and `network.downloader` is `wininet`.
+4. It copies `templates/machine` into a new Git repository and declares the demo machine.
+5. It runs `.\nacre.ps1 upgrade self -Rev <commit>` without a console, and commits the lock.
+6. It runs [bootstrap.ps1](bootstrap.ps1) on the `configuration.winget` of the demo artifact. This initializes the WinGet DSC processor.
+7. It runs each tape in VHS. Each tape is a new shell, as a new terminal is.
+8. It joins the three scene GIFs with ffmpeg, and reads the host state.
+9. It runs [collect-logs.ps1](collect-logs.ps1), also when an earlier step stopped the run.
+10. It runs the gates. A failed gate renames `demo.gif` to `rejected.gif`.
+11. It writes `accepted.json` when no gate failed.
 
 The demo machine uses the `minimal` role. It withdraws each package except `Casey.Just`, `sharkdp.fd` and `twpayne.chezmoi`.
-It also withdraws the Neovim source and the PSReadLine module.
-Step 4 pins the core at the recorded commit. It stops after the plan, so the switch happens on camera.
+It also withdraws the sources, the tools, the PSReadLine module and the Herdr files.
+Step 5 pins the core at the recorded commit. It stops after the plan, so the switch happens on camera.
 
-Step 5 runs `winget configure show`, which applies no package. Each attempt has a limit of 240 s.
+Step 6 runs `winget configure show`, which applies no package. Each attempt has a limit of 240 s.
 An attempt passes only when WinGet exits with 0 and the DSC executable `dsc.exe` exists in the App Execution Alias directory.
 After a failed first attempt, it waits 30 s and tries once more. `verify.txt` gets a `NOTE:` line for the failed first attempt.
 When both attempts fail, the recorder stops before the first tape. `verify.txt` gets the `result:` line of `bootstrap.log`.
@@ -68,6 +86,7 @@ It starts a PowerShell transcript and writes the exit status of each typed comma
 - **Identifiers.** The transcript, the three `scene-N.ascii` files, `bootstrap.log` and each file in `winget-logs/` and `events/` hold none of the patterns below.
 - **Host state.** The three commands are on the persistent PATH, WinGet lists the packages, and the home files and the receipt exist.
 - **Budget.** `demo.gif` is 1200x600, at most 40 s long and at most 2 MB.
+- **Workstation identifiers.** No text file of the output names the home path, the account or the hostname of the workstation.
 
 The identifier gate searches for these patterns, with the account that owns the repository:
 
@@ -76,16 +95,20 @@ The identifier gate searches for these patterns, with the account that owns the 
 - `<account>@`
 - An email address other than `git@<host>`
 
-It has no exception list. The runner does not know the maintainer's hostname, so step 4 of the procedure searches for it.
+The last gate runs on the workstation. It reads the names there at run time and reports only the kind of a hit.
+No gate has an exception list.
 
 ## Limits
 
-The transcript holds each line that PowerShell writes. It holds only the last screen of a native command, such as `winget configure`.
-A `scene-N.ascii` file holds one screen for each tape command. So no file holds the whole WinGet output of the switch.
-The visible account is `runneradmin`, the account of the hosted runner.
+- The visible account is `WDAGUtilityAccount`, the account of Windows Sandbox.
+- Sandbox has no WinGet and no Store, so the setup installs WinGet and the DSC processor before the recording.
+- The setup also installs the Visual C++ runtime, a dependency of `sharkdp.fd`. Its installer needs about 4 minutes in Sandbox.
+- The transcript holds each line that PowerShell writes, but only the last screen of a native command, such as `winget configure`.
+- A `scene-N.ascii` file holds one screen for each tape command. So no file holds the whole WinGet output of the switch.
 
-The artifact also holds these files:
+The run prints its output directory in the temporary directory. Do not publish its logs, because they can hold account identifiers. It also holds these files:
 
+- `sandbox.log` and `record.log`: the steps of the setup, and the console output of the recorder.
 - `bootstrap.log`: the output, the exit code and the duration of each bootstrap attempt, and a last `result:` line.
 - `winget-logs/`: each file of the WinGet log directory since the start of the run. The `Logs` line of `winget --info` names the directory.
 - `events/`: the events of `Microsoft-Windows-AppXDeploymentServer/Operational` since the start, and of each AppX, AppInstaller, WinGet or DesiredState channel that has one. `channels.txt` lists the matching channels.

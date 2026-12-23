@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Record the demo GIF on a GitHub-hosted Windows runner.
+    Record the demo GIF in Windows Sandbox.
 .DESCRIPTION
-    The hidden setup sets the WinGet logging level to verbose. It makes a
+    The hidden setup sets the WinGet logging level and downloader. It makes a
     machine repository from templates/machine, pins the core at -Rev and
     commits the lock. Then bootstrap.ps1 initializes the WinGet DSC
     processor, with a time limit and one retry. VHS records each scene tape,
@@ -11,11 +11,10 @@
     collect-logs.ps1 then copies the WinGet logs and exports the event logs,
     also when the recorder stops. The gates accept demo.gif or rename it to
     rejected.gif. verify.txt names each note and each reason for a rejection.
+    accepted.json holds the commit and the checksum of an accepted demo.gif.
 
     This script installs packages and writes home files. So it runs only in
-    GitHub Actions, where the host is disposable.
-.EXAMPLE
-    pwsh -NoProfile -File docs/assets/demo/record.ps1 -Rev $env:GITHUB_SHA -Account $env:GITHUB_REPOSITORY_OWNER -Out out
+    Windows Sandbox, where record-in-sandbox.ps1 starts it.
 #>
 # Get-Help reads no help block that follows a #Requires line.
 #Requires -Version 7.0
@@ -36,9 +35,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ($env:GITHUB_ACTIONS -ne 'true') {
-    throw 'Run the recorder only through the Record Demo workflow. It installs packages and writes home files.'
-}
+& (Join-Path $PSScriptRoot 'assert-sandbox.ps1')
 
 $demo = $PSScriptRoot
 $core = (Resolve-Path -LiteralPath (Join-Path $demo '..\..\..')).Path
@@ -115,9 +112,11 @@ function Update-ProcessPath {
     $env:Path = $current -join ';'
 }
 
-# Make each later WinGet call of the job, the recorded switch included,
-# log at the verbose level. A command-line flag would change the product call.
-function Set-WinGetVerboseLogging {
+# Make each later WinGet call, the recorded switch included, log at the
+# verbose level and download without Delivery Optimization, which needs 20 s
+# and more for a small file in Sandbox. A command-line flag would change the
+# product call.
+function Set-WinGetSettings {
     $export = (@(& winget settings export) -join "`n")
     if ($LASTEXITCODE -ne 0) { throw "winget settings export failed with exit code $LASTEXITCODE." }
     $path = [Environment]::ExpandEnvironmentVariables(($export | ConvertFrom-Json).userSettingsFile)
@@ -129,7 +128,9 @@ function Set-WinGetVerboseLogging {
     }
 
     if ($settings['logging'] -isnot [Collections.IDictionary]) { $settings['logging'] = @{} }
+    if ($settings['network'] -isnot [Collections.IDictionary]) { $settings['network'] = @{} }
     $settings['logging']['level'] = 'verbose'
+    $settings['network']['downloader'] = 'wininet'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
     [IO.File]::WriteAllText($path, ($settings | ConvertTo-Json -Depth 20))
 }
@@ -213,7 +214,7 @@ $stopped = $false
 $start = Get-Date
 
 try {
-    Set-WinGetVerboseLogging
+    Set-WinGetSettings
 
     # Hidden setup: the minimal role, withdrawn down to three small packages.
     Copy-Item -Path (Join-Path $core 'templates\machine\*') -Destination $machine -Recurse -Force
@@ -235,9 +236,18 @@ try {
         'Starship.Starship'           = $false
         'BurntSushi.ripgrep.MSVC'     = $false
         'junegunn.fzf'                = $false
+        'Herdr.Herdr'                 = $false
+        'Python.Python.3.14'          = $false
     }
 
-    Sources       = @{ Neovim = $false }
+    Files         = @{
+        '.config/herdr/config.toml' = $false
+        '.local/bin/pcw'            = $false
+        '.local/bin/pcw.cmd'        = $false
+    }
+
+    Sources       = @{ Neovim = $false; HerdrCompose = $false }
+    Tools         = @{ ProcessCompose = $false }
     Modules       = @{ PSReadLine = $false }
 }
 '@
@@ -301,11 +311,12 @@ try {
         }
 
         # VHS makes each scene GIF from exact frames. A join of video scenes is
-        # more than three times larger.
+        # more than three times larger. stats_mode=full keeps the colors of lines
+        # that do not change.
         $scenes = @($tapes | ForEach-Object { "$($_.BaseName).gif" })
         $inputs = @($scenes | ForEach-Object { '-i'; $_ })
         $streams = (0..($scenes.Count - 1) | ForEach-Object { "[$_`:v]" }) -join ''
-        $filter = "${streams}concat=n=$($scenes.Count):v=1,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
+        $filter = "${streams}concat=n=$($scenes.Count):v=1,split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"
         & ffmpeg -v error -y @inputs -filter_complex $filter demo.gif
         if ($LASTEXITCODE -ne 0) { $failures += "The ffmpeg join exited with $LASTEXITCODE." }
     } finally {
@@ -449,3 +460,6 @@ if ($failures.Count -gt 0) {
     if (Test-Path -LiteralPath $gif) { Move-Item -LiteralPath $gif -Destination (Join-Path $Out 'rejected.gif') -Force }
     exit 1
 }
+
+$accepted = @{ Rev = $Rev; Sha256 = (Get-FileHash -LiteralPath $gif).Hash }
+[IO.File]::WriteAllText((Join-Path $Out 'accepted.json'), ($accepted | ConvertTo-Json))

@@ -95,7 +95,7 @@ Only `upgrade system` upgrades an installed package.
 | [Configuration](docs/configuration.md) | Settings, home files, sources, tools, Herdr, modules and the execution policy. |
 | [Operation](docs/operation.md) | Commands, options, core upgrades, ownership and limits. |
 | [Composition model](CONTEXT.md) | Boundaries, evaluation, the deployment flow and pins. |
-| [Demo recorder](docs/assets/demo/README.md) | How the workflow records the GIF, and its gates. |
+| [Demo recorder](docs/assets/demo/README.md) | How Windows Sandbox records the GIF, and the gates. |
 
 ## License
 
