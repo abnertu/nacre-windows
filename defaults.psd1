@@ -44,8 +44,8 @@
         PSReadLine = @{ Enable = $false }
     }
 
-    # Commands that doctor expects in exactly one PATH directory.
-    Doctor        = @{
+    # Commands that checkhealth expects in exactly one PATH directory.
+    Checkhealth   = @{
         Commands = @{ git = $true; chezmoi = $true }
     }
 }

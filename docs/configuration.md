@@ -17,7 +17,7 @@ Load order does not set precedence.
 | `Tools` | from the role | Pinned programs from GitHub releases: `@{ Enable; Repo; Asset; Executable }`. |
 | `Development` | none | `'<Source>' = '<absolute path>'` links a local worktree instead of the pin. |
 | `Modules` | from the role | PowerShell Gallery modules: `'<Gallery id>' = $true`, `$false`, or `@{ Enable; AcceptLicense }`. |
-| `Doctor.Commands` | from the role | Commands that must be in exactly one PATH directory. |
+| `Checkhealth.Commands` | from the role | Commands that must be in exactly one PATH directory. |
 
 `machine.psd1` holds constants only. nacre-windows rejects an unknown setting and a value of the wrong type.
 [The machine template](../templates/machine/machine.psd1) shows each setting.
@@ -149,8 +149,8 @@ Both paths follow the user's Documents folder.
 - The pinned version directory exists without a regular manifest.
 - A home file or source target overlaps a managed module directory.
 
-`plan` lists missing versions and reports module issues. `doctor` reports missing versions and blocking issues.
-For installed editions with managed modules, `doctor` checks the module root against the default `PSModulePath`.
+`plan` lists missing versions and reports module issues. `checkhealth` reports missing versions and blocking issues.
+For installed editions with managed modules, `checkhealth` checks the module root against the default `PSModulePath`.
 Both warn about stale staging and higher installed versions. `switch` removes its stale staging directories.
 
 ## Module execution policy
@@ -158,5 +158,5 @@ Both warn about stale staging and higher installed versions. `switch` removes it
 `switch` checks the persistent policy of each installed PowerShell edition that has a managed module.
 It sets `CurrentUser` to `RemoteSigned` for an effective local `Restricted` policy.
 A `Restricted` Group Policy stops the switch.
-`plan` and `doctor` report policy changes and blockers.
+`plan` and `checkhealth` report policy changes and blockers.
 Add custom PowerShell 7 installations to PATH before you run these commands.

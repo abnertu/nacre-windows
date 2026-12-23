@@ -44,6 +44,6 @@
     #     'Some.Module' = @{ Enable = $true; AcceptLicense = $true }
     # }
 
-    # Commands that doctor expects in exactly one PATH directory.
-    # Doctor = @{ Commands = @{ pnpm = $true } }
+    # Commands that checkhealth expects in exactly one PATH directory.
+    # Checkhealth = @{ Commands = @{ pnpm = $true } }
 }

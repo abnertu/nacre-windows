@@ -11,7 +11,7 @@ The `nacre` function of the core profile runs the same wrapper from any director
 | `plan` | Builds, then shows package drift, module installs and home changes. Changes nothing. |
 | `switch` | Builds, then applies packages, modules and home files. |
 | `upgrade system` | Does a `switch` and also upgrades each package without `Version` or `Hold`. |
-| `doctor` | Reports drift and conflicts. Changes nothing. |
+| `checkhealth` | Reports drift and conflicts. Changes nothing. |
 | `lock [<Name>...]` | Pins sources, tools and modules. A source gets the newest commit of its default branch. A tool gets the newest release. A module gets the newest stable Gallery version. |
 | `lock <Source> -Rev <commit>` | Pins one source to a commit. |
 | `lock <Tool> -Rev <tag>` | Pins one tool to a release. |
@@ -27,7 +27,7 @@ The `nacre` function of the core profile runs the same wrapper from any director
 
 ## Plan and switch
 
-`plan` and `doctor` compare the declared packages with one `winget export`.
+`plan` and `checkhealth` compare the declared packages with one `winget export`.
 They report each missing package and each pinned version that differs.
 `plan` shows the home diff only when chezmoi is installed.
 
@@ -35,7 +35,7 @@ Only `switch` runs the WinGet DSC configuration. Its first run can install the W
 `switch` converges packages first, installs module versions next and applies home files last.
 [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
 
-A failed switch leaves `pending.json` in place, and `doctor` reports it.
+A failed switch leaves `pending.json` in place, and `checkhealth` reports it.
 
 ## Upgrade the core
 

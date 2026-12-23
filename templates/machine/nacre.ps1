@@ -2,11 +2,8 @@
 # Machine entry point. It runs the nacre-windows core that
 # nacre-windows.lock.json pins, after it verifies the cached core.
 #
-#   .\nacre.ps1 plan | switch | upgrade system | doctor | build  [-Yes]
-#   .\nacre.ps1 lock [<Name>...] [-Rev <commit> | -Version <version>]
-#   .\nacre.ps1 upgrade self [-Rev <commit>] [-Ref <branch> | -Release] [-Yes]
-#
-# A lock name selects a source or a Gallery module.
+# '.\nacre.ps1 help' lists the commands. The core runs each command except
+# 'upgrade self', which this file runs.
 #
 # upgrade self pins the newest core on the lock's channel (Core.Ref: a branch,
 # or absent for the newest release), then plans, asks and switches under it.
@@ -24,6 +21,7 @@ param(
 
     [string]$OverrideCore,
     [switch]$Yes,
+    [switch]$Json,
     [ValidateNotNullOrEmpty()]
     [string]$Rev,
     [ValidateNotNullOrEmpty()]
@@ -387,8 +385,7 @@ function Invoke-UpgradeSelf {
     if ($null -ne $current) { $oldCommit = [string]$current.Rev }
     Write-Host "nacre-windows: $(Format-Revision $oldCommit $oldRef) -> $(Format-Revision $commit $label)"
 
-    # -Yes for plan accepts only the WinGet agreement of its read-only test.
-    Invoke-Core -Core $core -CoreCommand 'plan' -WithYes
+    Invoke-Core -Core $core -CoreCommand 'plan'
     if ($script:ExitCode -ne 0) { return }
 
     $apply = [bool]$Yes

@@ -140,7 +140,7 @@ function Test-NwModulePathOverlap {
     return $false
 }
 
-# Shared observation for switch, plan and doctor. Only blocking issues stop a
+# Shared observation for switch, plan and checkhealth. Only blocking issues stop a
 # switch. Missing versions are work for switch, and staging is retry state.
 function Get-NwModuleState {
     param($Build, [string]$Documents)

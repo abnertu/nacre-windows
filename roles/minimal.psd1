@@ -2,7 +2,7 @@
 # PowerShell 7, Neovim with its tool chain, and Herdr with separate services
 # for each Git worktree.
 @{
-    Packages = @{
+    Packages    = @{
         'Git.Git'                     = $true
         'twpayne.chezmoi'             = $true
         'Microsoft.PowerShell'        = $true
@@ -20,17 +20,17 @@
         # herdr-compose is a Python program.
         'Python.Python.3.14'          = $true
     }
-    Sources  = @{
+    Sources     = @{
         Neovim       = $true
         HerdrCompose = $true
     }
-    Tools    = @{
+    Tools       = @{
         ProcessCompose = $true
     }
-    Modules  = @{
+    Modules     = @{
         PSReadLine = $true
     }
-    Doctor   = @{
+    Checkhealth = @{
         Commands = @{ nvim = $true; node = $true; pwsh = $true }
     }
 }

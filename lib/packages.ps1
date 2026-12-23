@@ -83,7 +83,8 @@ function Get-NwWinGetExport {
             foreach ($package in @($source['Packages'])) {
                 $version = ''
                 if ($package.ContainsKey('Version')) { $version = [string]$package['Version'] }
-                $installed[("$name|" + $package['PackageIdentifier']).ToLowerInvariant()] = $version
+                $id = [string]$package['PackageIdentifier']
+                $installed["$name|$id".ToLowerInvariant()] = @{ Id = $id; Version = $version }
             }
         }
 
@@ -153,7 +154,7 @@ function Get-NwPackageState {
 
         foreach ($package in $packages) {
             $exported = $present.ContainsKey($package.Key)
-            if ($known.ContainsKey($package.Key)) { $package.Installed = $known[$package.Key] }
+            if ($known.ContainsKey($package.Key)) { $package.Installed = $known[$package.Key].Version }
 
             if (-not $exported -and -not (Invoke-NwWinGetQuery { Test-NwWinGetInstalled -Id $package.Id -Source $package.Source })) {
                 $package.State = 'missing'

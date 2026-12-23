@@ -19,7 +19,7 @@ $script:NwSchema = @{
     Tools         = @{ '*' = @{ Enable = 'bool'; Repo = 'string'; Asset = 'string'; Executable = 'string' } }
     # Gallery Id -> a PowerShell Gallery module, pinned in the lock files.
     Modules       = @{ '*' = @{ Enable = 'bool'; AcceptLicense = 'bool' } }
-    Doctor        = @{ Commands = @{ '*' = 'bool' } }
+    Checkhealth   = @{ Commands = @{ '*' = 'bool' } }
 }
 
 $script:NwPackageSources = @('winget', 'msstore')
@@ -144,6 +144,12 @@ function Read-NwLayer {
 
     $layer = ConvertTo-NwNormalLayer $layer
     $errors = New-Object 'System.Collections.Generic.List[string]'
+
+    if ($layer.ContainsKey('Doctor')) {
+        $errors.Add('Settings.Doctor was renamed to Checkhealth.')
+        $layer.Remove('Doctor')
+    }
+
     Test-NwShape $layer $script:NwSchema 'Settings' $errors
 
     if ($errors.Count -gt 0) {
@@ -184,7 +190,7 @@ function Get-NwRoleChain {
 }
 
 # A module name becomes a directory name under each module root. Windows
-# strips a trailing dot and cannot make a device name, and the machine
+# strips a trailing dot and cannot make a device name, and the
 # machine wrapper reserves the name 'core'.
 function Test-NwModuleName {
     param([string]$Name)

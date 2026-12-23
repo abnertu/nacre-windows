@@ -252,3 +252,11 @@ function Update-NwProcessPath {
 
     $env:Path = (@($current) + $added) -join ';'
 }
+
+# The description in the help block of a script. Get-Help translates its
+# headings and wraps the text at the width of the console.
+function Get-NwHelpText {
+    param([string]$Path)
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
+    return $ast.GetHelpContent().Description.TrimEnd()
+}

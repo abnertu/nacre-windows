@@ -303,8 +303,8 @@ Test 'switch rejects a source target that leaves the module tree through a junct
     }
 }
 
-Test 'plan and doctor report missing modules, blocking issues and advisory warnings' {
-    $root = New-ModuleFixture -ExtraSettings '    Doctor = @{ Commands = @{ git = $false; chezmoi = $false; nvim = $false; node = $false; pwsh = $false } }'
+Test 'plan and checkhealth report missing modules, blocking issues and advisory warnings' {
+    $root = New-ModuleFixture -ExtraSettings '    Checkhealth = @{ Commands = @{ git = $false; chezmoi = $false; nvim = $false; node = $false; pwsh = $false } }'
     $environment = Get-ModuleFixtureEnvironment $root
     $moduleDirectory = Join-Path $root 'home\Documents\PowerShell\Modules\Fixture'
 
@@ -315,7 +315,7 @@ Test 'plan and doctor report missing modules, blocking issues and advisory warni
     Assert-Match $plan.Output 'WindowsPowerShell\\Modules\\Fixture'
     Assert-NoMatch $plan.Log 'winget configure -f|chezmoi apply'
     Assert-True (-not (Test-Path -LiteralPath $moduleDirectory)) 'Plan installed a module.'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('doctor', '-Yes') -Environment $environment) 'is missing from'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment) 'is missing from'
 
     Assert-Success (Invoke-TestModuleSwitch $root)
     $staging = Join-Path $moduleDirectory ('1.0.tmp-' + ('a' * 32))
@@ -325,16 +325,16 @@ Test 'plan and doctor report missing modules, blocking issues and advisory warni
     Assert-Success $plan
     Assert-Match $plan.Output 'Stale module staging directory'
     Assert-Match $plan.Output 'has a higher version .1.0.0.'
-    $doctor = Invoke-Nw -Root $root -Arguments @('doctor', '-Yes') -Environment $environment
-    Assert-Success $doctor
-    Assert-Match $doctor.Output 'Stale module staging directory'
-    Assert-Match $doctor.Output 'has a higher version .1.0.0.'
-    Assert-True (Test-Path -LiteralPath $staging) 'Plan or doctor deleted stale staging.'
+    $health = Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment
+    Assert-Success $health
+    Assert-Match $health.Output 'note +modules +Stale module staging directory'
+    Assert-Match $health.Output 'has a higher version .1.0.0.'
+    Assert-True (Test-Path -LiteralPath $staging) 'Plan or checkhealth deleted stale staging.'
 
     Remove-Item -LiteralPath (Join-Path $moduleDirectory '1.0\Fixture.psd1')
     $plan = Invoke-Nw -Root $root -Arguments @('plan', '-Yes') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Switch stops: .*'
     Assert-Match $plan.Output 'without a regular'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('doctor', '-Yes') -Environment $environment) 'without a regular'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment) 'without a regular'
 }

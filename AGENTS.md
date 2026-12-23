@@ -110,7 +110,7 @@
 - Edit formatter rules in `PSScriptAnalyzerSettings.psd1`. Edit blank-line rules in `scripts/format.ps1`.
 - Keep each `.ps1` and `.psd1` file ASCII with LF line endings. Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page.
 - Hash JSON from `ConvertTo-NwJson` only. `ConvertTo-Json` output differs between 5.1 and 7, so artifact identifiers would differ.
-- Keep the build static. Read host state only in `switch`, `plan` and `doctor`.
+- Keep the build static. Read host state only in `switch`, `plan`, `status`, `packages` and `checkhealth`.
 - Key each collection by identifier, so that a later layer can withdraw an entry.
 
 ## Ownership and deployment

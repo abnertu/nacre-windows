@@ -113,25 +113,26 @@ Test 'the native probe distinguishes a preview from a write' {
     }
 }
 
-Test 'plan and doctor report policy changes and switch stops at a policy blocker' {
-    . (Join-Path $script:CoreRoot 'lib\deploy.ps1')
-    . (Join-Path $script:CoreRoot 'lib\doctor.ps1')
-    . (Join-Path $script:CoreRoot 'lib\user-path.ps1')
-    . (Join-Path $script:CoreRoot 'lib\herdr-plugin.ps1')
+Test 'plan and checkhealth report policy changes and switch stops at a policy blocker' {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:CoreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
     $root = New-TestRoot
     $messages = [System.Collections.Generic.List[string]]::new()
     $proposed = 'Switch sets the PowerShell Desktop CurrentUser execution policy to RemoteSigned.'
     $blocker = Get-NwPolicyBlocker -Edition Core -Scope UserPolicy
 
     function Invoke-NwBuild {
-        return @{ Path = $root; Id = 'test'; Links = @{}; Config = @{ Doctor = @{ Commands = @{} } } }
+        return @{ Path = $root; Id = 'test'; Links = @{}; Config = @{ Checkhealth = @{ Commands = @{} } } }
     }
 
     function Get-NwModuleState { return @{ Blocking = @(); Warnings = @(); Installs = @(); Documents = $null } }
 
     function Get-NwSourceIssues { return , @() }
 
-    function Get-NwConfigHomeState { return @{ State = 'alternate' } }
+    function Get-NwConfigHomeState { return @{ State = 'alternate'; Desired = $root } }
+
+    function Get-NwUserPathAddition { return $null }
+
+    function Get-NwHerdrPluginDrift { return @() }
 
     function Test-NwAlternateHome { return $true }
 
@@ -145,7 +146,7 @@ Test 'plan and doctor report policy changes and switch stops at a policy blocker
 
     function Get-NwPackageDrift { return @{ Lines = @(); Failure = $null } }
 
-    function Write-Host { param($Message) $messages.Add($Message) }
+    function Write-Host { param($Message, $ForegroundColor, [switch]$NoNewline) $messages.Add($Message) }
 
     function Write-Warning { param($Message) $messages.Add($Message) }
 
@@ -162,7 +163,7 @@ Test 'plan and doctor report policy changes and switch stops at a policy blocker
     Assert-True ($messages.Contains($proposed)) 'Plan omitted the proposed policy change.'
     Assert-True ($messages.Contains("Switch stops: $blocker")) 'Plan omitted the policy blocker.'
     $messages.Clear()
-    Assert-Throws { Invoke-NwDoctor -CoreRoot $root -MachineRoot $root } 'Doctor found'
-    Assert-True ($messages.Contains($proposed) -and $messages.Contains($blocker)) 'Doctor omitted a policy issue.'
+    Assert-True (Invoke-NwCheckhealth -CoreRoot $root -MachineRoot $root) 'checkhealth found no problem.'
+    foreach ($message in $proposed, $blocker) { Assert-Match ($messages -join "`n") ([regex]::Escape($message)) }
     Assert-Throws { Invoke-NwSwitch -CoreRoot $root -MachineRoot $root } '(?s)Switch changed nothing:.*Core Group Policy'
 }

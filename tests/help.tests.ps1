@@ -1,10 +1,15 @@
 # The help command of the core entry point.
 
-Test 'help prints the comment-based help, not only the syntax' {
+Test 'help documents each command and shows no source comment' {
     $root = New-TestRoot
-    $result = Invoke-TestScript -Root $root -Script (Join-Path $script:CoreRoot 'nacre-windows.ps1') -Arguments @('help')
+    $script = Join-Path $script:CoreRoot 'nacre-windows.ps1'
+    $result = Invoke-TestScript -Root $root -Script $script -Arguments @('help')
     Assert-Success $result
-    # Get-Help falls back to the syntax line when it cannot read the help block.
-    # It translates the section headings, so match the text of the block.
-    Assert-Match $result.Output 'Commands:'
+    $unknown = (Invoke-TestScript -Root $root -Script $script -Arguments @('nope')).Output -replace '[\s|]', ''
+    $commands = [regex]::Match($unknown, 'Commands:([a-z,]+)\.').Groups[1].Value -split ','
+    Assert-True ($commands.Count -ge 10) "The error lists the commands '$commands'."
+    foreach ($command in $commands) { Assert-Match $result.Output "(?m)^  $command\b" }
+    Assert-Match $result.Output '(?m)^  upgrade self '
+    Assert-Match $result.Output '-OverrideCore'
+    Assert-NoMatch $result.Output '(?m)^\s*#|Requires|PowerShell 7 read'
 }

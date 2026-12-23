@@ -270,7 +270,7 @@ function Invoke-NwBuild {
 
     $receipt = @{
         SchemaVersion = $script:NwSchemaVersion
-        CoreVersion   = ([System.IO.File]::ReadAllText((Join-Path $CoreRoot 'VERSION'))).Trim()
+        CoreVersion   = Get-NwCoreVersion $CoreRoot
         Configuration = $config
         Sources       = $pins
         Tools         = $tools

@@ -188,9 +188,10 @@ function Invoke-NwSwitch {
     Write-Host "Artifact $($build.Id): $($build.Path)"
     $moduleState = Get-NwModuleState $build
     Assert-NwSwitchPreflight -Build $build -ModuleState $moduleState
+    $revision = Get-NwRevision $MachineRoot
 
     if (-not $moduleState.Documents) {
-        Invoke-NwDeployment -Build $build -ModuleState $moduleState -Update:$Update -Yes:$Yes
+        Invoke-NwDeployment -Build $build -ModuleState $moduleState -Revision $revision -Update:$Update -Yes:$Yes
         return
     }
 
@@ -215,7 +216,7 @@ function Invoke-NwSwitch {
             throw 'Switch changed nothing: the Documents directory changed during preflight. Run switch again.'
         }
 
-        Invoke-NwDeployment -Build $build -ModuleState $moduleState -Update:$Update -Yes:$Yes
+        Invoke-NwDeployment -Build $build -ModuleState $moduleState -Revision $revision -Update:$Update -Yes:$Yes
     } finally {
         if ($locked) { $mutex.ReleaseMutex() }
         $mutex.Dispose()
@@ -223,7 +224,7 @@ function Invoke-NwSwitch {
 }
 
 function Invoke-NwDeployment {
-    param($Build, $ModuleState, [switch]$Update, [switch]$Yes)
+    param($Build, $ModuleState, [string]$Revision, [switch]$Update, [switch]$Yes)
     $state = Get-NwStateRoot
     $pending = Join-Path $state 'pending.json'
     # Record the intent before a mutation; clear it after success.
@@ -259,6 +260,7 @@ function Invoke-NwDeployment {
     Write-NwJson (Join-Path $state 'current.json') @{
         Id       = $build.Id
         Path     = $build.Path
+        Revision = $Revision
         Switched = (Get-Date).ToUniversalTime().ToString('o')
     }
 

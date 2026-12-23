@@ -10,16 +10,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `minimal` role supplies the Herdr workflow for separate services in each Git worktree: Herdr, Python, Process Compose, the `pcw` command, the herdr-compose plugin and a Herdr configuration.
 - `Tools` declares programs from GitHub release archives. `lock` pins the release and the checksum of its asset, and `switch` puts the program in `~/.local/bin`.
 - `HerdrPlugin` on a source links its directory as a Herdr plugin. A plugin that you disabled stays disabled.
+- `status` prints the checkout, the core, the last switch and pending work.
+- `packages` lists each declared package with its owner, state and version, and each package that no layer declares. `-Json` prints one JSON object.
 
 ### Changed
 
+- **Breaking:** `doctor` is now `checkhealth`, as in nacre. It prints one `ok`, `note` or `warn` line for each check, and exits 1 after a `warn`.
+- **Breaking:** the setting `Doctor` is now `Checkhealth`.
+- `help` prints the same English text on each host.
 - `switch` and `upgrade system` ask WinGet first which packages are missing, wrongly pinned or outdated, and configure only those. A run without such a package needs seconds, not minutes.
-- `switch` adds `~/.local/bin` to the User PATH while a tool or a home file is in that directory. `plan` announces it, and `doctor` reports a missing entry.
+- `switch` adds `~/.local/bin` to the User PATH while a tool or a home file is in that directory. `plan` announces it, and `checkhealth` reports a missing entry.
 
 ### Fixed
 
 - `nacre` and `install.ps1` work from Git Bash, which puts another `tar` first on PATH.
 - A WinGet query that fails one time, such as while another `nacre` command runs, runs again.
+- `help` no longer shows a source comment below the last example.
 
 ## [0.1.5] - 2026-12-22
 

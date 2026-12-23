@@ -1,32 +1,47 @@
 <#
 .SYNOPSIS
-    Declarative configuration and deployment for existing Windows machines.
+    nacre-windows: declare a Windows machine and converge it.
 .DESCRIPTION
-    Commands:
-      build     Evaluate the machine into an artifact and print its path.
-      plan      Build, then preview package drift, module installs and home changes.
-      switch    Build, then apply packages, modules and home files.
-      upgrade system
-                Switch, and also upgrade each package without Version or Hold.
-                In switch and upgrade system, -Yes accepts the WinGet
-                agreement and skips the chezmoi prompts. Other commands
-                accept -Yes and ignore it.
-      doctor    Report drift and conflicts. Changes nothing.
-      lock      Pin sources, tools and modules: lock [<Name>...] [-Rev <ref>] [-Version <version>].
-                A source takes the newest commit of its default branch, or
-                -Rev. A tool takes the newest release, or the release tag
-                -Rev. A module takes the newest stable Gallery version, or
-                -Version. Each option needs exactly one name of its kind.
-      version   Print the core version.
-.EXAMPLE
-    .\nacre-windows.ps1 plan -Machine ..\machines\windows
+    usage: nacre <command> [arguments] [-OverrideCore <path>]
+
+    Deployment
+      plan                   show what switch would change; changes nothing
+      switch [-Yes]          converge packages, then modules, then home files
+                             installs each missing package, upgrades none
+      upgrade system [-Yes]  switch, and upgrade each package without Version or Hold
+      upgrade self [-Yes]    pin the newest core on the lock's channel, plan, then switch
+                             -Ref <branch> follows a branch, -Release the newest release
+                             -Rev <commit> pins one commit and keeps the channel
+      lock [<name>...]       pin sources, tools and modules, by default each enabled one
+                             -Rev <ref> pins a source to a commit or a tool to a release tag
+                             -Version <version> pins a module to a Gallery version
+
+    Inspection
+      status                 checkout, core, last switch and pending work
+      checkhealth            report problems that need attention; changes nothing
+                             exits 1 when a line starts with warn
+      packages [-Json]       list declared and unmanaged packages; changes nothing
+                             -Json prints the list as one JSON object
+
+    Source
+      build                  evaluate the machine and print the artifact path
+      version                print the core version
+      help                   print this text
+
+    -Yes accepts the WinGet configuration agreement and applies home files
+    without a prompt. In upgrade self, it switches without a question.
+    -OverrideCore runs a local core checkout instead of the pinned core.
+
+    The nacre function of the core profile runs the machine's nacre.ps1 from
+    any directory. The checkout is NACRE_DIR, else ~/.config/nacre.
 #>
-# Get-Help reads no help block that follows a #Requires line.
+
+# Windows PowerShell and PowerShell 7 read a help block only when it comes
+# before this line, and a blank line keeps this comment out of the block.
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('build', 'plan', 'switch', 'upgrade', 'doctor', 'lock', 'version', 'help')]
     [string]$Command = 'help',
 
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
@@ -36,6 +51,7 @@ param(
     [string]$Machine = (Get-Location).Path,
 
     [switch]$Yes,
+    [switch]$Json,
     [ValidateNotNullOrEmpty()]
     [string]$Rev,
     [ValidateNotNullOrEmpty()]
@@ -49,16 +65,21 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $coreRoot = $PSScriptRoot
+$commands = @('plan', 'switch', 'upgrade', 'lock', 'status', 'checkhealth', 'packages', 'build', 'version', 'help')
 
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
+if ($Command -eq 'doctor') { throw "'doctor' was renamed to 'checkhealth'." }
+if ($commands -notcontains $Command) { throw "Unknown command '$Command'. Commands: $($commands -join ', ')." }
+if ($Json -and $Command -ne 'packages') { throw 'Usage: -Json applies only to packages.' }
+
 if ($Command -eq 'help') {
-    Get-Help $PSCommandPath -Detailed
+    Write-Output (Get-NwHelpText $PSCommandPath)
     return
 }
 
 if ($Command -eq 'version') {
-    Write-Output ([System.IO.File]::ReadAllText((Join-Path $coreRoot 'VERSION'))).Trim()
+    Write-Output (Get-NwCoreVersion $coreRoot)
     return
 }
 
@@ -80,7 +101,9 @@ switch ($Command) {
     'plan' { Invoke-NwPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
     'switch' { Invoke-NwSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
     'upgrade' { Invoke-NwSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
-    'doctor' { Invoke-NwDoctor -CoreRoot $coreRoot -MachineRoot $machineRoot }
+    'status' { Invoke-NwStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }
+    'checkhealth' { if (Invoke-NwCheckhealth -CoreRoot $coreRoot -MachineRoot $machineRoot) { exit 1 } }
+    'packages' { Invoke-NwPackages -CoreRoot $coreRoot -MachineRoot $machineRoot -Json:$Json }
     'lock' {
         $config = Resolve-NwConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
 

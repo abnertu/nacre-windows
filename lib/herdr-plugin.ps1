@@ -52,7 +52,7 @@ function Get-NwHerdrPluginState {
     return 'missing'
 }
 
-# One line for each plugin that switch would link, for plan and doctor.
+# One line for each plugin that switch would link, for plan and checkhealth.
 function Get-NwHerdrPluginDrift {
     param($Build)
     $plugins = Get-NwHerdrPlugins $Build

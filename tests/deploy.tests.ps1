@@ -1,4 +1,4 @@
-# Plan, switch and doctor against fake winget and chezmoi.
+# Plan, switch and checkhealth against fake winget and chezmoi.
 
 Test 'switch applies the built artifact and records it' {
     $root = New-TestMachine -WithoutRoleModules
@@ -20,7 +20,7 @@ Test 'upgrade system -Yes upgrades packages and skips prompts' {
     Assert-Match $result.Log 'configuration-update\.winget --accept-configuration-agreements'
     Assert-NoMatch $result.Log '--interactive'
 
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('update')) 'build,plan,switch,upgrade'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('update')) "Unknown command 'update'"
 
     foreach ($arguments in @(@('upgrade'), @('upgrade', 'everything'))) {
         Assert-Failure (Invoke-Nw -Root $root -Arguments $arguments) 'Usage: upgrade system'
@@ -101,7 +101,7 @@ Test 'a declined WinGet agreement applies nothing and exits cleanly' {
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'A declined switch recorded an artifact.'
 }
 
-Test 'a failed package stage stops before the home stage and doctor reports it' {
+Test 'a failed package stage stops before the home stage and checkhealth reports it' {
     $root = New-TestMachine -WithoutRoleModules
     $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '-2147467259' }
     Assert-Failure $result '0x80004005'
@@ -109,7 +109,7 @@ Test 'a failed package stage stops before the home stage and doctor reports it' 
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (Test-Path (Join-Path $root 'state\pending.json')) 'No pending marker after a failed switch.'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'A failed switch recorded an artifact.'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('doctor')) 'did not finish'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth')) 'warn +pending +The switch to .* did not finish'
 }
 
 Test 'plan reports package drift from winget export and changes nothing' {
@@ -136,14 +136,14 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-Match $result.Log 'chezmoi diff --no-pager'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'Plan recorded an artifact.'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('doctor') -Environment $environment) 'Package drift: \+ package Fixture\.Missing'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'
 }
 
-Test 'doctor reports a configuration that changed after the last switch' {
+Test 'checkhealth reports a configuration that changed after the last switch' {
     $root = New-TestMachine -WithoutRoleModules
     Assert-Success (Invoke-Nw -Root $root -Arguments @('switch', '-Yes'))
     Set-TestFile (Join-Path $root 'machine\files\.vimrc') "set number`n"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('doctor')) 'configuration changed since the last switch'
+    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth')) 'configuration changed since the last switch'
 }
 
 Test 'the machine wrapper runs the core from -OverrideCore and forwards arguments' {
@@ -168,7 +168,7 @@ function Invoke-TestRealHome {
 
     function Get-NwConfigHomeState { return @{ State = 'current'; Desired = (Join-Path $Root 'home\.config') } }
 
-    # Doctor would report the variables of the live host too.
+    # checkhealth would report the variables of the live host too.
     function Get-NwEnvironmentIssues { return , @() }
 
     function Get-NwUserPath { return $Store.Path }
@@ -205,8 +205,7 @@ function Invoke-TestRealHome {
         switch ($Command) {
             'plan' { Invoke-NwPlan @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
             'switch' { Invoke-NwSwitch @arguments -Yes *>&1 | ForEach-Object { $lines.Add([string]$_) } }
-            # Doctor ends with an error, because the fake host has other issues.
-            'doctor' { try { Invoke-NwDoctor @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } } catch { $lines.Add([string]$_) } }
+            'checkhealth' { Invoke-NwCheckhealth @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
         }
 
         return ($lines -join "`n")
@@ -245,9 +244,9 @@ Test 'switch adds the User PATH entry one time and links the Herdr plugin' {
     $plan = Invoke-TestRealHome -Root $root -Store $store -Command 'plan'
     Assert-Match $plan ([regex]::Escape("Switch adds '$bin' to the User PATH."))
     Assert-Match $plan 'Herdr has no plugin HerdrCompose; switch links'
-    $doctor = Invoke-TestRealHome -Root $root -Store $store -Command 'doctor'
-    Assert-Match $doctor ([regex]::Escape("'$bin' is not on the User PATH"))
-    Assert-Match $doctor 'Herdr has no plugin HerdrCompose'
+    $health = Invoke-TestRealHome -Root $root -Store $store -Command 'checkhealth'
+    Assert-Match $health ([regex]::Escape("'$bin' is not on the User PATH"))
+    Assert-Match $health 'Herdr has no plugin HerdrCompose'
     Assert-True ($store.Writes -eq 0) 'Plan changed the User PATH.'
     Assert-NoMatch (Read-TestText (Join-Path $root 'log.txt')) 'herdr plugin link' 'from plan'
 
@@ -257,8 +256,8 @@ Test 'switch adds the User PATH entry one time and links the Herdr plugin' {
 
     $plan = Invoke-TestRealHome -Root $root -Store $store -Command 'plan'
     Assert-NoMatch $plan 'Switch adds|Herdr has no plugin' 'after a switch'
-    $doctor = Invoke-TestRealHome -Root $root -Store $store -Command 'doctor'
-    Assert-NoMatch $doctor 'User PATH|Herdr has no plugin' 'after a switch'
+    $health = Invoke-TestRealHome -Root $root -Store $store -Command 'checkhealth'
+    Assert-NoMatch $health 'is not on the User PATH|Herdr has no plugin' 'after a switch'
     Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
     Assert-True ($store.Writes -eq 1) 'The second switch changed the User PATH.'
 }

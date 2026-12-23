@@ -38,7 +38,7 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 9. Link the Herdr plugins. Keep a disabled plugin disabled.
 10. Write `current.json` and remove `pending.json`.
 
-A failure leaves `pending.json` in place, and `doctor` reports it. The stages share no rollback transaction.
+A failure leaves `pending.json` in place, and `checkhealth` reports it. The stages share no rollback transaction.
 
 The policy preflight checks each installed edition that has a pinned module.
 After the PATH refresh, `switch` checks again. It sets `CurrentUser` to `RemoteSigned` where the local policy is `Restricted`, then installs modules.
