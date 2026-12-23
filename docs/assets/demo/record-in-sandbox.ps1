@@ -153,8 +153,13 @@ try {
 
     Wait-SandboxExit -Seconds 120
 } finally {
-    # An open Sandbox still maps the directory.
-    if (-not (Test-SandboxOpen)) { Remove-Item -LiteralPath $in -Recurse -Force }
+    # A clone that stays is no reason to reject a recording.
+    try {
+        if (Test-SandboxOpen) { throw 'Windows Sandbox is still open and maps it.' }
+        Remove-Item -LiteralPath $in -Recurse -Force
+    } catch {
+        Write-Warning "The clone stays in '$in': $($_.Exception.Message) Delete it later."
+    }
 }
 
 foreach ($name in @('sandbox.log', 'verify.txt')) {

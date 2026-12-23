@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Copy the WinGet logs and export the event logs of the demo job.
+    Copy the WinGet logs and export the event logs of a recording.
 .DESCRIPTION
     Copies each file of the WinGet log directory that changed since -Since
     to <Out>\winget-logs. The directory comes from the Logs line of

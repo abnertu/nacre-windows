@@ -210,49 +210,29 @@ $bootstrapPath = Join-Path $Out 'bootstrap.log'
 $gif = Join-Path $Out 'demo.gif'
 $stopped = $false
 
-# Each WinGet log since this time goes to the artifact.
+# collect-logs.ps1 copies each WinGet log since this time.
 $start = Get-Date
 
 try {
     Set-WinGetSettings
 
-    # Hidden setup: the minimal role, withdrawn down to three small packages.
+    # Hidden setup: the minimal role, withdrawn down to the packages of the
+    # story, so that a new package of the role stays out of the recording.
     Copy-Item -Path (Join-Path $core 'templates\machine\*') -Destination $machine -Recurse -Force
+    $role = Import-PowerShellDataFile -LiteralPath (Join-Path $core 'roles\minimal.psd1')
+    $kept = @($packages.Keys)
+    $lines = @('# Demo machine: the minimal role, withdrawn down to three small packages.', '@{', '    SchemaVersion = 1', "    Role = 'minimal'")
 
-    $declaration = @'
-# Demo machine: the minimal role, withdrawn down to three small packages.
-@{
-    SchemaVersion = 1
-    Role          = 'minimal'
-
-    Packages      = @{
-        'Git.Git'                     = $false
-        'Microsoft.PowerShell'        = $false
-        'GitHub.cli'                  = $false
-        'Neovim.Neovim'               = $false
-        'tree-sitter.tree-sitter-cli' = $false
-        'DEVCOM.Lua'                  = $false
-        'OpenJS.NodeJS.LTS'           = $false
-        'Starship.Starship'           = $false
-        'BurntSushi.ripgrep.MSVC'     = $false
-        'junegunn.fzf'                = $false
-        'Herdr.Herdr'                 = $false
-        'Python.Python.3.14'          = $false
+    foreach ($section in 'Packages', 'Sources', 'Tools', 'Modules') {
+        $names = @($role[$section].Keys | Where-Object { $kept -notcontains $_ } | Sort-Object)
+        $lines += @("    $section = @{") + @($names | ForEach-Object { "        '$_' = `$false" }) + '    }'
     }
 
-    Files         = @{
-        '.config/herdr/config.toml' = $false
-        '.local/bin/pcw'            = $false
-        '.local/bin/pcw.cmd'        = $false
-    }
+    # The Herdr files. The other core files are part of the story.
+    $lines += @('    Files = @{') + @('.config/herdr/config.toml', '.local/bin/pcw', '.local/bin/pcw.cmd' | ForEach-Object { "        '$_' = `$false" }) + @('    }', '}')
+    $declaration = $lines -join "`n"
 
-    Sources       = @{ Neovim = $false; HerdrCompose = $false }
-    Tools         = @{ ProcessCompose = $false }
-    Modules       = @{ PSReadLine = $false }
-}
-'@
-
-    [IO.File]::WriteAllText((Join-Path $machine 'machine.psd1'), $declaration.Replace("`r`n", "`n") + "`n")
+    [IO.File]::WriteAllText((Join-Path $machine 'machine.psd1'), $declaration + "`n")
     Invoke-Git $machine @('init', '-q', '-b', 'main')
     Invoke-Git $machine @('add', '-A')
     Invoke-Git $machine @('commit', '-q', '-m', 'feat: declare the demo machine')
@@ -272,8 +252,8 @@ try {
         Pop-Location
     }
 
-    # The first initialization of the WinGet DSC processor installs its
-    # package. It runs here, off camera, where it can retry and log.
+    # The first initialization of the WinGet DSC processor is slow and can
+    # fail. It runs here, off camera, where it can retry and log.
     & pwsh -NoProfile -NonInteractive -File (Join-Path $demo 'bootstrap.ps1') -Document (Join-Path $artifact 'configuration.winget') -Log $bootstrapPath
     $bootstrap = $LASTEXITCODE
     $lines = @(Get-Content -LiteralPath $bootstrapPath -ErrorAction SilentlyContinue)
@@ -356,7 +336,7 @@ try {
     $stopped = $true
     $failures += "Stopped: $($_.Exception.Message)"
 } finally {
-    # A stopped recorder also leaves the logs and the reason in the artifact.
+    # A stopped recorder also leaves the logs and the reason in the output directory.
     try {
         & (Join-Path $demo 'collect-logs.ps1') -Since $start -Out $Out
     } catch {
@@ -401,11 +381,16 @@ if (($ran -join "`n") -ne (@($beats | ForEach-Object { $_.Command }) -join "`n")
         foreach ($line in $beat.Lacks) {
             if ($text.Contains($line)) { $failures += "Story gate: '$($beat.Command)' shows '$line'." }
         }
+
+        # No package outside the story may be missing.
+        $plus = @($outputs[$index].Lines | Where-Object { $_.StartsWith('+ package ') })
+        $wanted = @($beat.Shows | Where-Object { $_.StartsWith('+ package ') })
+        if ($plus.Count -ne $wanted.Count) { $failures += "Story gate: '$($beat.Command)' lists $($plus.Count) missing packages, not $($wanted.Count)." }
     }
 }
 
 # Identifier gate: the transcript, the screen text of each scene and the
-# WinGet and event logs of the artifact name no maintainer account, no
+# WinGet and event logs name no maintainer account, no
 # dirty revision and no email address.
 $name = [regex]::Escape($Account)
 

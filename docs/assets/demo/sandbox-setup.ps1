@@ -83,6 +83,8 @@ try {
         Start-Sleep -Seconds 1
     }
 
+    if (-not (Get-Command -Name 'winget' -ErrorAction SilentlyContinue)) { throw 'winget did not appear within 60 s after its installation.' }
+
     Write-Log 'install the DSC processor package'
     Add-AppxPackage -Path (Join-Path $Tools 'dsc.msixbundle')
 
