@@ -59,7 +59,9 @@ function New-TestRoot {
 
     # Fake native commands log their arguments. An exit code comes from
     # NW_FAKE_<COMMAND>_EXIT. 'winget export' writes NW_FAKE_WINGET_EXPORT, or
-    # an export without packages.
+    # an export without packages. 'winget upgrade' prints NW_FAKE_WINGET_UPGRADES.
+    # Each file in the directory NW_FAKE_WINGET_FAIL makes one query fail.
+    # 'winget configure' copies its document to log.txt.configure.
     $winget = @(
         '@echo off'
         'if not "%1"=="--version" goto run'
@@ -67,16 +69,22 @@ function New-TestRoot {
         'exit /b 0'
         ':run'
         'echo winget %*>>"%NW_FAKE_LOG%"'
+        'if "%1"=="configure" goto configure'
+        'if defined NW_FAKE_WINGET_FAIL for %%f in ("%NW_FAKE_WINGET_FAIL%\*") do (del "%%f" & exit /b -1978335231)'
         'if not "%1"=="list" goto export'
         'echo ;%NW_FAKE_WINGET_INSTALLED%; | findstr /i /c:";%3;" >nul && exit /b 0'
         'exit /b -1978335212'
         ':export'
-        'if not "%1"=="export" goto configure'
+        'if not "%1"=="export" goto upgrade'
         'set "NW_EXPORT=%NW_FAKE_WINGET_EXPORT%"'
         'echo %* | findstr /c:"--include-versions" >nul && if defined NW_FAKE_WINGET_EXPORT_VERSIONS set "NW_EXPORT=%NW_FAKE_WINGET_EXPORT_VERSIONS%"'
         'if defined NW_EXPORT (copy /y "%NW_EXPORT%" "%3" >nul) else (echo {"Sources":[]}>"%3")'
         'exit /b 0'
+        ':upgrade'
+        'if defined NW_FAKE_WINGET_UPGRADES (type "%NW_FAKE_WINGET_UPGRADES%") else (echo No installed package found matching input criteria.)'
+        'exit /b 0'
         ':configure'
+        'copy /y "%~3" "%NW_FAKE_LOG%.configure" >nul'
         'if defined NW_FAKE_WINGET_EXIT exit /b %NW_FAKE_WINGET_EXIT%'
         'exit /b 0'
     )
@@ -346,20 +354,23 @@ function New-TestCoreArchive {
     }
 }
 
-# A winget export file in which every declared package is installed.
+# A winget export file in which every declared package is installed, except
+# -Without, at its declared version, 1.0 or the one of -Versions.
 function New-TestInstalledExport {
-    param([string]$Root)
+    param([string]$Root, [string[]]$Without = @(), [hashtable]$Versions = @{})
     . (Join-Path $script:CoreRoot 'lib\common.ps1')
     . (Join-Path $script:CoreRoot 'lib\configuration.ps1')
     $config = Resolve-NwConfiguration -CoreRoot $script:CoreRoot -MachineRoot (Join-Path $Root 'machine')
     $sources = @{}
 
     foreach ($id in $config['Packages'].Keys) {
+        if ($Without -contains $id) { continue }
         $package = $config['Packages'][$id]
         $source = 'winget'
         if ($package.ContainsKey('Source')) { $source = $package['Source'] }
         $version = '1.0'
         if ($package.ContainsKey('Version') -and $package['Version']) { $version = $package['Version'] }
+        if ($Versions.ContainsKey($id)) { $version = $Versions[$id] }
         if (-not $sources.ContainsKey($source)) { $sources[$source] = @() }
         $sources[$source] += @{ PackageIdentifier = $id; Version = $version }
     }
@@ -368,4 +379,24 @@ function New-TestInstalledExport {
     $path = Join-Path $Root 'installed-export.json'
     [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $document -Depth 6))
     return $path
+}
+
+# A 'winget upgrade' table, with translated headings as on a localized host.
+function New-TestUpgradeTable {
+    param([string]$Root, [string[]]$Ids)
+    $lines = @('Nom              ID               Version  Disponible Source', ('-' * 60))
+    $lines += @($Ids | ForEach-Object { "Some program     $_   1.0      1.1        winget" })
+    $path = Join-Path $Root 'upgrades.txt'
+    Set-TestFile $path (($lines + "$($Ids.Count) mises a niveau disponibles.") -join "`n")
+    return $path
+}
+
+# The package ids of the document that 'winget configure' got, or none.
+function Get-TestConfiguredIds {
+    param([string]$Root)
+    $path = Join-Path $Root 'log.txt.configure'
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    $ids = @([regex]::Matches((Read-TestText $path), "(?m)^      id: '(.+)'") | ForEach-Object { $_.Groups[1].Value })
+    Remove-Item -LiteralPath $path
+    return ($ids -join ' ')
 }

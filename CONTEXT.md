@@ -31,7 +31,7 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 2. Preflight source targets and module paths. Stop before deployment when a target is unsafe.
 3. Write `pending.json`.
 4. Declare `XDG_CONFIG_HOME`. Stop if it already has another value.
-5. Apply the WinGet document.
+5. Query WinGet, and configure only the packages that differ. When a query fails twice, configure every package.
 6. Add `~/.local/bin` to the User PATH. Add new persistent PATH entries to the process.
 7. Remove stale module staging directories. Install missing module versions.
 8. Make the Development junctions. Then apply the chezmoi source.

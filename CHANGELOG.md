@@ -13,7 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `switch` and `upgrade system` ask WinGet first which packages are missing, wrongly pinned or outdated, and configure only those. A run without such a package needs seconds, not minutes.
 - `switch` adds `~/.local/bin` to the User PATH while a tool or a home file is in that directory. `plan` announces it, and `doctor` reports a missing entry.
+
+### Fixed
+
+- `nacre` and `install.ps1` work from Git Bash, which puts another `tar` first on PATH.
+- A WinGet query that fails one time, such as while another `nacre` command runs, runs again.
 
 ## [0.1.5] - 2026-12-22
 

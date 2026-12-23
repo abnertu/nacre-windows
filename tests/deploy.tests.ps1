@@ -27,6 +27,70 @@ Test 'upgrade system -Yes upgrades packages and skips prompts' {
     }
 }
 
+Test 'switch and upgrade system skip WinGet when each package is installed and current' {
+    $root = New-TestMachine -WithoutRoleModules
+
+    $environment = @{
+        NW_FAKE_WINGET_EXPORT   = (New-TestInstalledExport $root)
+        NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Not.Declared'))
+    }
+
+    foreach ($arguments in @(@('switch'), @('upgrade', 'system', '-Yes'))) {
+        [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
+        $result = Invoke-Nw -Root $root -Arguments $arguments -Environment $environment
+        Assert-Success $result
+        Assert-NoMatch $result.Log 'winget configure' "from $arguments"
+        Assert-Match $result.Output 'Packages: each declared package is installed'
+        Assert-Match $result.Log 'chezmoi apply'
+    }
+}
+
+$script:DriftPackages = "'Fixture.Missing' = `$true; 'Fixture.HeldMissing' = @{ Enable = `$true; Hold = `$true }; 'Fixture.Pinned' = @{ Enable = `$true; Version = '2.0' }; 'Fixture.PinnedOld' = @{ Enable = `$true; Version = '1.0' }; 'Fixture.Held' = @{ Enable = `$true; Hold = `$true }; 'Fixture.Old' = `$true"
+
+function New-TestDriftEnvironment {
+    param([string]$Root)
+
+    return @{
+        NW_FAKE_WINGET_EXPORT   = (New-TestInstalledExport -Root $Root -Without 'Fixture.Missing', 'Fixture.HeldMissing' -Versions @{ 'Fixture.Pinned' = '1.0' })
+        NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $Root -Ids @('Fixture.PinnedOld', 'Fixture.Held', 'Fixture.Old', 'Fixture.Older'))
+    }
+}
+
+Test 'switch configures only missing packages and wrong pinned versions' {
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ $script:DriftPackages }"
+    Assert-Success (Invoke-Nw -Root $root -Arguments @('switch') -Environment (New-TestDriftEnvironment $root))
+    $ids = Get-TestConfiguredIds $root
+    Assert-True ($ids -eq 'Fixture.HeldMissing Fixture.Missing Fixture.Pinned') "Switch configured '$ids'."
+}
+
+Test 'upgrade system also configures outdated packages without a pin or a hold' {
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ $script:DriftPackages }"
+    Assert-Success (Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment (New-TestDriftEnvironment $root))
+    $ids = Get-TestConfiguredIds $root
+    Assert-True ($ids -eq 'Fixture.HeldMissing Fixture.Missing Fixture.Old Fixture.Pinned') "Upgrade configured '$ids'."
+}
+
+Test 'a WinGet query that fails runs again, then every package is configured' {
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ 'Fixture.Missing' = `$true }"
+    $fail = Join-Path $root 'fail'
+    $environment = @{ NW_FAKE_WINGET_EXPORT = (New-TestInstalledExport -Root $root -Without 'Fixture.Missing'); NW_FAKE_WINGET_FAIL = $fail }
+
+    Set-TestFile (Join-Path $fail '1') 'x'
+    $result = Invoke-Nw -Root $root -Arguments @('plan') -Environment $environment
+    Assert-Match $result.Output '\+ package Fixture\.Missing \(missing'
+
+    Set-TestFile (Join-Path $fail '1') 'x'
+    Assert-Success (Invoke-Nw -Root $root -Arguments @('switch') -Environment $environment)
+    $ids = Get-TestConfiguredIds $root
+    Assert-True ($ids -eq 'Fixture.Missing') "After one failure, switch configured '$ids'."
+
+    foreach ($name in '1', '2') { Set-TestFile (Join-Path $fail $name) 'x' }
+    $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment $environment
+    Assert-Success $result
+    Assert-Match (Get-TestConfiguredIds $root) 'Fixture\.Missing .*Git\.Git'
+    Assert-Match $result.Output 'WinGet query failed'
+}
+
 Test 'a declined WinGet agreement applies nothing and exits cleanly' {
     $root = New-TestMachine -WithoutRoleModules
     $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '-1978286069' }
