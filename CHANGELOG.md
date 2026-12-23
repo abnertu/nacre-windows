@@ -12,12 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `HerdrPlugin` on a source links its directory as a Herdr plugin. A plugin that you disabled stays disabled.
 - The `minimal` role has the command-line tools of nacre: bat, btop, chafa, fastfetch, gum, jq, lazygit, lsd, 7-Zip, pnpm, tldr, wget and yt-dlp. The profile defines `l`, `la`, `ll` and `lt` with lsd.
 - The `workstation` role has the desktop programs of nacre: Zen Browser, Vesktop, Vicinae, Sunshine, mpv, ImageMagick, cava, Claude Desktop, Claude Code, Codex, Tailscale and Podman. Sunshine and Tailscale install a service.
+- `docs/reference/` has the settings, packages and commands, generated from the code.
 - `status` prints the checkout, the core, the last switch and pending work.
 - `packages` lists each declared package with its owner, state and version, and each package that no layer declares. `-Json` prints one JSON object.
 
 ### Changed
 
-- **Breaking:** `doctor` is now `checkhealth`, as in nacre. It prints one `ok`, `note` or `warn` line for each check, and exits 1 after a `warn`.
+- **Breaking:** `doctor` is now `checkhealth`, as in nacre. It prints an `ok` line for each healthy check and a `note` or `warn` line for each finding, and exits 1 after a `warn`.
 - **Breaking:** the setting `Doctor` is now `Checkhealth`.
 - `help` prints the same English text on each host.
 - `switch` and `upgrade system` ask WinGet first which packages are missing, wrongly pinned or outdated, and configure only those. A run without such a package needs seconds, not minutes.

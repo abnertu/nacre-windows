@@ -3,39 +3,54 @@
 Run each command through the machine wrapper, `.\nacre.ps1`, in the machine repository.
 The `nacre` function of the core profile runs the same wrapper from any directory.
 
-## Commands
+The [CLI reference](reference/cli.md) lists each command and option. This guide gives their behavior beyond `nacre help`.
 
-| Command | Effect |
-| --- | --- |
-| `build` | Evaluates the machine and prints the artifact path. |
-| `plan` | Builds, then shows package drift, module installs and home changes. Changes nothing. |
-| `switch` | Builds, then applies packages, modules and home files. |
-| `upgrade system` | Does a `switch` and also upgrades each package without `Version` or `Hold`. |
-| `checkhealth` | Reports drift and conflicts. Changes nothing. |
-| `lock [<Name>...]` | Pins sources, tools and modules. A source gets the newest commit of its default branch. A tool gets the newest release. A module gets the newest stable Gallery version. |
-| `lock <Source> -Rev <commit>` | Pins one source to a commit. |
-| `lock <Tool> -Rev <tag>` | Pins one tool to a release. |
-| `lock <Module> -Version <version>` | Pins one module to a Gallery version. |
-| `upgrade self` | Pins the newest core on the lock's channel, then plans, asks and switches under it. Only the machine wrapper runs it. |
-| `upgrade self -Ref <branch>` | Follows a branch, such as `main`. `-Release` returns to the newest release. |
-| `upgrade self -Rev <commit>` | Pins one commit and keeps the channel. |
+## Deploy a change
 
-| Option | Effect |
-| --- | --- |
-| `-Yes` | In `switch` and `upgrade system`, accepts the WinGet configuration agreement and applies home files without prompts. In `upgrade self`, switches without a question. Other commands ignore it. |
-| `-OverrideCore <path>` | Runs a core checkout instead of the pin, to preview core changes. Then publish the changes and run `upgrade self`. |
+1. Edit `machine.psd1` or `files/`.
+2. Run `nacre plan`. Review the changes.
+3. Run `nacre switch`.
+4. Commit the change.
 
-## Plan and switch
-
-`plan` and `checkhealth` compare the declared packages with one `winget export`.
-They report each missing package and each pinned version that differs.
 `plan` shows the home diff only when chezmoi is installed.
-
-Only `switch` runs the WinGet DSC configuration. Its first run can install the WinGet DSC processor.
 `switch` converges packages first, installs module versions next and applies home files last.
 [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
 
-A failed switch leaves `pending.json` in place, and `checkhealth` reports it.
+`switch` installs a missing package and corrects a wrong pinned version. It ignores a newer version.
+`upgrade system` also upgrades each package without `Version` or `Hold`.
+
+Both commands ask WinGet which packages differ, and give only those to WinGet DSC.
+When no package differs, WinGet DSC does not run, and the package stage needs about 10 s.
+WinGet DSC needs about 9 s for each package that differs, and the time of its installer.
+When a WinGet query fails twice, WinGet DSC checks every declared package.
+The first run of WinGet DSC can install its processor.
+
+To try a local core, add `-OverrideCore <path>`. Then publish the change and run `upgrade self`.
+
+## Inspect the machine
+
+`checkhealth` prints an `ok` line for each healthy check, and one line for each finding of the others:
+
+| Line | Meaning |
+| --- | --- |
+| `ok` | The check found no problem. |
+| `note` | Advice. It does not change the exit code. |
+| `warn` | A problem that needs attention. The command exits 1. |
+
+An outdated package is no problem, because only `upgrade system` acts on it. `packages` shows it as `outdated`.
+
+`packages` gives each package one of these states:
+
+| State | Meaning |
+| --- | --- |
+| `installed` | Installed, and current unless `Version` or `Hold` keeps it. |
+| `outdated` | `upgrade system` upgrades it. |
+| `different` | The installed version is not the declared `Version`. `switch` corrects it. |
+| `missing` | `switch` installs it. |
+| `withdrawn` | The machine withdrew a package of its role. |
+| `unmanaged` | WinGet lists it, and no layer declares it. |
+
+WinGet does not list each program and cannot read each version. An unknown version shows as `unknown`.
 
 ## Upgrade the core
 
@@ -67,6 +82,23 @@ Each task has one owner:
 | `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, links of Herdr plugins, Development junctions, and the artifacts and receipts in `%LOCALAPPDATA%\nacre-windows` | nacre-windows |
 | Other PATH entries | Package installers. nacre-windows only reads them. |
 | `$PROFILE` lines, Git identity in `~/.gitconfig`, credentials and mutable data | The operator |
+
+## Recovery
+
+| Result | Next step |
+| --- | --- |
+| `winget configure` failed | Run `winget --info`. Read the newest files in its `Logs` directory. Then run `switch` again. |
+| `checkhealth` reports an interrupted switch | Fix the reported cause. Then run `switch` again. |
+| The WinGet agreement was declined | Run `switch` again and accept it, or add `-Yes`. Nothing changed. |
+| A setting was renamed | Use the name in the error message. |
+
+A failed switch leaves `pending.json` in place. The next complete switch removes it.
+
+## Differences from nacre
+
+- `switch` installs missing packages. In nacre, only `upgrade system` installs packages.
+- WinGet has no transaction log and no pinned archive. So `changes`, `generations`, `rollback` and `uninstall` do not exist here.
+- `lock` pins sources, tools and modules. In nacre, the flake lock pins them.
 
 ## Limits
 

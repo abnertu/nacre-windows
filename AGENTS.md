@@ -31,12 +31,14 @@
 - Run throwaway tests freely to check your work.
 - Keep throwaway tests out of the repo unless they meet the bar above.
 - Never touch the live home, registry, PATH, packages or `%LOCALAPPDATA%\nacre-windows` in a test. Use temporary roots and fake native commands.
-- Run the suite under both hosts, then check the format and whitespace:
+- Run the suite under both hosts, then check the format, the source, the references and whitespace:
 
   ```powershell
   pwsh -NoProfile -File tests/run-tests.ps1
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run-tests.ps1
   pwsh -NoProfile -File scripts/format.ps1 -Check
+  pwsh -NoProfile -File scripts/lint.ps1
+  pwsh -NoProfile -File scripts/docs.ps1 -Check
   git diff --check
   ```
 
@@ -94,6 +96,9 @@
      1. Keep its sentence boundaries and one term for each concept.
      2. Keep commands, paths and code unchanged.
      3. Use the natural word order of the target language.
+- Keep facts about a setting, a package or a command in its comment or help text. `scripts/docs.ps1` writes `docs/reference/` from them.
+- Run `scripts/docs.ps1` after you change `defaults.psd1`, `roles/`, the schema or the help block.
+- Leave out of the guides all that a reference or `nacre help` says.
 - Read [CONTEXT.md](CONTEXT.md) before you change composition, ownership or the deployment flow.
 
 ## Secrets
@@ -115,6 +120,7 @@
 
 ## Ownership and deployment
 
+- Follow the packages of nacre in `roles/`. Add another package only as a substitute for a program without a Windows version.
 - WinGet DSC owns packages. chezmoi owns home files and source directories.
 - nacre-windows owns `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, the Development junctions and its state in `%LOCALAPPDATA%\nacre-windows`.
 - nacre-windows owns the module versions it installs and their staging directories.

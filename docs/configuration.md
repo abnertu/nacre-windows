@@ -6,21 +6,30 @@ Precedence, from low to high: `defaults.psd1`, the role chain in `roles/`, then 
 A later layer replaces a value and merges a map key by key.
 Load order does not set precedence.
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `SchemaVersion` | required | Must be `1`. |
-| `Role` | `workstation` | `minimal` has the core, shell and development tools. `workstation` adds WezTerm. |
-| `ConfigHome` | `.config` | Home-relative config root. `switch` declares it as `XDG_CONFIG_HOME`. |
-| `Packages` | from the role | `'<WinGet id>' = $true`, `$false`, or `@{ Enable; Version; Hold; Source }`. `Hold` keeps an installed version during `upgrade system`. |
-| `Files` | all core files | `'<target>' = $false` withdraws a core home file. |
-| `Sources` | from the role | Pinned config directories: `@{ Enable; Repo; Target; HerdrPlugin }`. |
-| `Tools` | from the role | Pinned programs from GitHub releases: `@{ Enable; Repo; Asset; Executable }`. |
-| `Development` | none | `'<Source>' = '<absolute path>'` links a local worktree instead of the pin. |
-| `Modules` | from the role | PowerShell Gallery modules: `'<Gallery id>' = $true`, `$false`, or `@{ Enable; AcceptLicense }`. |
-| `Checkhealth.Commands` | from the role | Commands that must be in exactly one PATH directory. |
+The [setting reference](reference/settings.md) describes each setting with its type and default.
+The [package reference](reference/packages.md) lists the content of each role.
 
 `machine.psd1` holds constants only. nacre-windows rejects an unknown setting and a value of the wrong type.
-[The machine template](../templates/machine/machine.psd1) shows each setting.
+[The machine template](../templates/machine/machine.psd1) shows an example of each setting.
+
+## Packages
+
+The roles follow the packages of [nacre](https://github.com/abnertu/nacre), so a Windows and an Arch machine offer nearly the same programs.
+A program without a Windows version has a substitute, such as WezTerm for Ghostty.
+
+```powershell
+Packages = @{
+    'Obsidian.Obsidian' = $true                                   # add a package
+    'Neovim.Neovim'     = @{ Enable = $true; Version = '0.11.5' } # keep one version
+    'Vicinae.Vicinae'   = $false                                  # withdraw a package of the role
+}
+```
+
+- A withdrawal ends the management only. The program stays installed.
+- Withdraw a package that another installer owns, such as scoop or the installer of the vendor. WinGet does not always find that copy, and then installs a second one.
+- Some installers ask for elevation, such as those of 7-Zip, mpv and Tailscale.
+- `LizardByte.Sunshine` and `Tailscale.Tailscale` install a service. Withdraw them on a machine that does not need one.
+- `nacre packages` shows the owner, the state and the version of each package.
 
 ## Home files
 
@@ -48,7 +57,6 @@ The machine is that checkout or its `windows/` subdirectory, whichever holds `ma
 ## Sources
 
 A source is a config directory from one GitHub commit.
-The `minimal` role enables Neovim and HerdrCompose, and the `workstation` role adds WezTerm.
 
 - `sources.lock.json` pins the core defaults. `nacre-windows.lock.json` in the machine repository wins over them.
 - The source name `core` is reserved. Rename any source that uses it, including its lock and Development entries.
@@ -67,7 +75,7 @@ To develop a source, set its `Development` path to a local worktree.
 ## Tools
 
 A tool is one `.exe` file at the root of a GitHub release archive.
-Use it for a program that WinGet does not have. The `minimal` role enables ProcessCompose.
+Use it for a program that WinGet does not have.
 
 ```powershell
 Tools = @{
@@ -113,8 +121,7 @@ The installed programs and files stay, as for each withdrawn declaration.
 ## Modules
 
 A module is a PowerShell Gallery package at a pinned version.
-`defaults.psd1` declares `PSReadLine` disabled. The `minimal` role enables it, and the `workstation` role inherits it.
-Set `Modules = @{ PSReadLine = $false }` to withdraw it.
+Set `Modules = @{ PSReadLine = $false }` to withdraw a module of the role.
 A module name is not a Windows device name, such as `CON`, and not `core`.
 
 `lock <Module>` downloads the package and pins these values:
@@ -149,9 +156,9 @@ Both paths follow the user's Documents folder.
 - The pinned version directory exists without a regular manifest.
 - A home file or source target overlaps a managed module directory.
 
-`plan` lists missing versions and reports module issues. `checkhealth` reports missing versions and blocking issues.
-For installed editions with managed modules, `checkhealth` checks the module root against the default `PSModulePath`.
-Both warn about stale staging and higher installed versions. `switch` removes its stale staging directories.
+`plan` and `checkhealth` report missing versions, blocking issues, stale staging and higher installed versions.
+`checkhealth` also checks the module root of each edition against its default `PSModulePath`.
+`switch` removes its stale staging directories.
 
 ## Module execution policy
 

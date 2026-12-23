@@ -87,15 +87,18 @@ Preview the changes, then apply them:
 `plan` lists each missing package, each module install and the home diff.
 `switch` installs the packages, then the modules, then the home files.
 Only `upgrade system` upgrades an installed package.
+`checkhealth` reports problems, and `packages` lists each package with its state.
 
 ## Documentation
 
 | Guide | Content |
 | --- | --- |
-| [Configuration](docs/configuration.md) | Settings, home files, sources, tools, Herdr, modules and the execution policy. |
-| [Operation](docs/operation.md) | Commands, options, core upgrades, ownership and limits. |
+| [Configuration](docs/configuration.md) | Packages, home files, sources, tools, Herdr, modules and the execution policy. |
+| [Operation](docs/operation.md) | Deploy, inspect, upgrade the core, recover, ownership and limits. |
 | [Composition model](CONTEXT.md) | Boundaries, evaluation, the deployment flow and pins. |
 | [Demo recorder](docs/assets/demo/README.md) | How Windows Sandbox records the GIF, and the gates. |
+
+The [setting](docs/reference/settings.md), [package](docs/reference/packages.md) and [CLI](docs/reference/cli.md) references are generated from the code.
 
 ## License
 
