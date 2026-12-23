@@ -86,7 +86,7 @@ It starts a PowerShell transcript and writes the exit status of each typed comma
 - **Identifiers.** The transcript, the three `scene-N.ascii` files, `bootstrap.log` and each file in `winget-logs/` and `events/` hold none of the patterns below.
 - **Host state.** The three commands are on the persistent PATH, WinGet lists the packages, and the home files and the receipt exist.
 - **Budget.** `demo.gif` is 1200x600, at most 40 s long and at most 2 MB.
-- **Workstation identifiers.** No text file of the output names the home path, the account or the hostname of the workstation.
+- **Workstation identifiers.** No text file of the output holds the home path or the hostname of the workstation, or its account as `<account>@` or `\<account>`.
 
 The identifier gate searches for these patterns, with the account that owns the repository:
 

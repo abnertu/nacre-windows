@@ -105,6 +105,9 @@ New-Item -ItemType Directory -Path $in, $out | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "git clone failed with exit code $LASTEXITCODE." }
 & git -C (Join-Path $in 'core') -c core.autocrlf=false -c advice.detachedHead=false checkout --quiet $rev
 if ($LASTEXITCODE -ne 0) { throw "git checkout failed with exit code $LASTEXITCODE." }
+# The clone names its source directory, which is a path of this workstation.
+& git -C (Join-Path $in 'core') remote set-url origin $url
+if ($LASTEXITCODE -ne 0) { throw "git remote failed with exit code $LASTEXITCODE." }
 [IO.File]::WriteAllText((Join-Path $in 'job.json'), (@{ Rev = $rev; Account = $account } | ConvertTo-Json))
 
 $maps = foreach ($map in @(@($in, 'C:\demo\in', 'true'), @($Tools, 'C:\demo\tools', 'true'), @($out, 'C:\demo\out', 'false'))) {
@@ -171,13 +174,15 @@ if ($accepted.Rev -ne $rev -or -not (Test-Path -LiteralPath $recorded) -or (Get-
 
 # Host identifier gate. Sandbox does not know the account and the hostname of
 # this workstation. Name the kind of a hit only, never its value.
-$user = [regex]::Escape($env:USERNAME)
-$machine = [regex]::Escape($env:COMPUTERNAME)
+# A public account name alone is no hit, because it is part of the repository
+# address. The profile directory can have another name than the account.
+$names = @($env:USERNAME, (Split-Path -Leaf $HOME)) | Sort-Object -Unique | ForEach-Object { [regex]::Escape($_) }
+$user = "(?:$($names -join '|'))"
 
 $patterns = [ordered]@{
-    'the home path'    = "[\\/]Users[\\/]$user\b"
+    'the home path'    = "[\\/]Users[\\/]$user\b|" + [regex]::Escape($HOME) + '\b'
     'the account name' = "\b$user@|\\$user\b"
-    'the hostname'     = "\b$machine\b"
+    'the hostname'     = "\b$([regex]::Escape($env:COMPUTERNAME))\b"
 }
 
 $hits = @(foreach ($file in Get-ChildItem -LiteralPath $out -Recurse -File | Where-Object { $_.Extension -ne '.gif' }) {
