@@ -135,7 +135,8 @@ function Install-CachedCore {
     New-Item -ItemType Directory -Path $temporary | Out-Null
 
     try {
-        & tar.exe -xzf $Archive -C $temporary
+        # Git Bash puts the tar of GNU first on PATH, which reads 'C:' as a host.
+        & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -xzf $Archive -C $temporary
         if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
         $top = @(Get-ChildItem -LiteralPath $temporary -Directory)
         if ($top.Count -ne 1) { throw 'The core archive has no single top directory.' }

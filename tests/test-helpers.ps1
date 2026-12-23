@@ -337,7 +337,7 @@ function New-TestCoreArchive {
 
     if ($Extra) { Set-TestFile (Join-Path $top 'extra.txt') $Extra }
     $archive = Join-Path $root 'core.tar.gz'
-    & tar.exe -czf $archive -C $root 'nacre-windows-fixture'
+    & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -czf $archive -C $root 'nacre-windows-fixture'
     if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
 
     return @{

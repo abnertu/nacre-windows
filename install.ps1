@@ -89,7 +89,8 @@
             $ProgressPreference = $progress
         }
 
-        & tar.exe -xzf $archive -C $temporary
+        # Git Bash puts the tar of GNU first on PATH, which reads 'C:' as a host.
+        & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -xzf $archive -C $temporary
         if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
         $release = @(Get-ChildItem -LiteralPath $temporary -Directory)
         if ($release.Count -ne 1) { throw 'The release archive has no single top directory.' }
