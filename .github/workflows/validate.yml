@@ -19,8 +19,8 @@ jobs:
         shell: pwsh
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run-tests.ps1
 
-  check_format:
-    name: Check Format
+  check_source:
+    name: Check Source
     runs-on: windows-latest
     steps:
       - name: Check Out Repository
@@ -31,3 +31,9 @@ jobs:
       - name: Check PowerShell Format
         shell: pwsh
         run: pwsh -NoProfile -File scripts/format.ps1 -Check
+      - name: Find Script Defects and Broken Links
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/lint.ps1
+      - name: Check Generated References
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/docs.ps1 -Check
