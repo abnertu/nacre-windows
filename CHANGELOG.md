@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Copy `templates/machine/nacre.ps1` into the machine repository. An old wrapper runs the new core, but it has no `-Json` and does not work from Git Bash.
+
 ### Added
 
 - The `minimal` role supplies the Herdr workflow for separate services in each Git worktree: Herdr, Python, Process Compose, the `pcw` command, the herdr-compose plugin and a Herdr configuration.

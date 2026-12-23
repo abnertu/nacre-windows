@@ -44,12 +44,21 @@ if ($LASTEXITCODE -ne 0) { throw "git ls-files failed with exit code $LASTEXITCO
 $findings = @()
 
 foreach ($name in $files | Where-Object { $_ -match '\.(ps1|psd1)$' }) {
-    $text = [IO.File]::ReadAllText((Join-Path $root $name))
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $name), [ref]$null, [ref]$null)
 
     foreach ($record in Invoke-ScriptAnalyzer -Path (Join-Path $root $name) -Settings $settings) {
         if ($record.RuleName -eq 'PSReviewUnusedParameter') {
             # The rule does not see a parameter that a nested function or a
             # script block reads. A fake in a test keeps the real signature.
+            $line = $record.Line
+
+            $scope = @($ast.FindAll({
+                        $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                        $args[0].Extent.StartLineNumber -le $line -and $args[0].Extent.EndLineNumber -ge $line
+                    }, $true) | Select-Object -Last 1)
+
+            $text = $ast.Extent.Text
+            if ($scope.Count -gt 0) { $text = $scope[0].Extent.Text }
             $variable = '\$' + [regex]::Escape($record.RuleSuppressionID) + '\b'
             if ($name.StartsWith('tests/') -or [regex]::Matches($text, $variable, 'IgnoreCase').Count -gt 1) { continue }
         }

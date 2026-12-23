@@ -13,7 +13,7 @@ Test 'status reports the checkout, the core, the last switch and pending work' {
     $machine = Join-Path $root 'machine'
     & git -C $machine init --quiet
     & git -C $machine add --all
-    & git -C $machine -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'chore: declare'
+    & git -C $machine -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=NUL commit --quiet -m 'chore: declare'
     $revision = [string](& git -C $machine rev-parse --short=12 HEAD)
     Assert-Success (Invoke-Nw -Root $root -Arguments @('switch', '-Yes'))
     Set-TestFile (Join-Path $root 'state\pending.json') '{ "Id": "x", "Started": "2026-01-02T03:04:05.0000000Z" }'
@@ -24,13 +24,14 @@ Test 'status reports the checkout, the core, the last switch and pending work' {
 }
 
 Test 'packages lists the owner, the state and the version of each package' {
-    $settings = "    Packages = @{ 'Fixture.Own' = `$true; 'Fixture.Gone' = `$true; 'Fixture.Pinned' = @{ Enable = `$true; Version = '2.0' }; 'Starship.Starship' = `$false }"
+    $settings = "    Packages = @{ 'Fixture.Own' = `$true; 'Fixture.Gone' = `$true; 'Fixture.Odd' = `$true; 'Fixture.Pinned' = @{ Enable = `$true; Version = '2.0' }; 'Starship.Starship' = `$false }"
     $root = New-TestMachine -WithoutRoleModules -Settings $settings
-    $export = New-TestInstalledExport -Root $root -Without 'Fixture.Gone' -Versions @{ 'Fixture.Pinned' = '1.5' }
+    $export = New-TestInstalledExport -Root $root -Without 'Fixture.Gone', 'Fixture.Odd' -Versions @{ 'Fixture.Pinned' = '1.5' }
     $document = ConvertFrom-Json (Read-TestText $export)
     $document.Sources[0].Packages += [pscustomobject]@{ PackageIdentifier = 'Other.App'; Version = '7.1' }
     [IO.File]::WriteAllText($export, (ConvertTo-Json -InputObject $document -Depth 6))
-    $environment = @{ NW_FAKE_WINGET_EXPORT = $export; NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Git.Git')) }
+    # Export leaves out some installed packages, and gives them no version.
+    $environment = @{ NW_FAKE_WINGET_INSTALLED = 'Fixture.Odd'; NW_FAKE_WINGET_EXPORT = $export; NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Git.Git')) }
 
     $result = Invoke-Nw -Root $root -Arguments @('packages', '-Json') -Environment $environment
     Assert-Success $result
@@ -43,6 +44,7 @@ Test 'packages lists the owner, the state and the version of each package' {
         'wez.wezterm'       = 'workstation installed 1.0'
         'Fixture.Own'       = 'machine installed 1.0'
         'Fixture.Gone'      = 'machine missing '
+        'Fixture.Odd'       = 'machine installed unknown'
         'Fixture.Pinned'    = 'machine different 1.5'
         'Starship.Starship' = 'minimal withdrawn 1.0'
     }

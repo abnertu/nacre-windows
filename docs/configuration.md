@@ -50,9 +50,8 @@ Add this line to `$PROFILE.CurrentUserCurrentHost` of each PowerShell host:
 . (Join-Path $HOME '.config/powershell/profile.ps1')
 ```
 
-The core profile defines a `nacre` function. It runs the machine's `nacre.ps1` from any directory.
-It finds the checkout in `NACRE_DIR`, else `~/.config/nacre`.
-The machine is that checkout or its `windows/` subdirectory, whichever holds `machine.psd1`.
+That profile defines the `nacre` function.
+In a checkout, the machine is the directory itself or its `windows/` subdirectory, whichever holds `machine.psd1`.
 
 ## Sources
 
@@ -62,7 +61,7 @@ A source is a config directory from one GitHub commit.
 - The source name `core` is reserved. Rename any source that uses it, including its lock and Development entries.
 - A source with another `Repo` needs a machine pin: run `.\nacre.ps1 lock <Source>`.
 
-The archive owns its whole directory. chezmoi removes other files there, such as a `.git` directory.
+chezmoi removes each other file in the directory of a source, such as a `.git` directory.
 
 To develop a source, set its `Development` path to a local worktree.
 `switch` then makes a junction from the target to the worktree.
@@ -74,8 +73,7 @@ To develop a source, set its `Development` path to a local worktree.
 
 ## Tools
 
-A tool is one `.exe` file at the root of a GitHub release archive.
-Use it for a program that WinGet does not have.
+Use a tool for a program that WinGet does not have:
 
 ```powershell
 Tools = @{
@@ -84,7 +82,7 @@ Tools = @{
 ```
 
 `lock <Tool>` pins the newest release and the SHA-256 checksum of its asset. `-Rev <tag>` selects another release.
-`switch` puts the file in `~/.local/bin` and adds that directory to the User PATH.
+`switch` adds the directory of the tools to the User PATH.
 An `upgrade system` does not change a tool, because the pin selects its version.
 
 ## Herdr

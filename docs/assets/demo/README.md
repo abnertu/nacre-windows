@@ -82,7 +82,7 @@ It starts a PowerShell transcript and writes the exit status of each typed comma
 - **Tapes.** The hidden entry line comes first. Each visible typed line is a command of the story.
 - **Clean tree.** The machine repository has no uncommitted change after the bootstrap and after each tape.
 - **Statuses.** Each typed command ended with status 0.
-- **Story.** The transcript holds each command with its expected lines. The last plan lists no change.
+- **Story.** The transcript holds each command with its expected lines. The first plan lists only the three packages as missing, and the last plan lists no change.
 - **Identifiers.** The transcript, the three `scene-N.ascii` files, `bootstrap.log` and each file in `winget-logs/` and `events/` hold none of the patterns below.
 - **Host state.** The three commands are on the persistent PATH, WinGet lists the packages, and the home files and the receipt exist.
 - **Budget.** `demo.gif` is 1200x600, at most 40 s long and at most 2 MB.

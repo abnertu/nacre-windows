@@ -13,7 +13,7 @@ The switch plays at 10x.
 - A machine repository declares only what differs from the defaults and its role.
 - `build` evaluates the machine into a static artifact: a WinGet DSC v3 document and a chezmoi source.
 - `plan` shows package drift, module installs and home changes. It changes nothing.
-- `switch` applies that artifact and evaluates nothing again.
+- `switch` applies that artifact. It asks WinGet for the packages that differ, and evaluates no declaration again.
 - Each target has one owner. WinGet DSC owns packages, and chezmoi owns home files.
 
 ## Install

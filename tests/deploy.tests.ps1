@@ -40,19 +40,19 @@ Test 'switch and upgrade system skip WinGet when each package is installed and c
         $result = Invoke-Nw -Root $root -Arguments $arguments -Environment $environment
         Assert-Success $result
         Assert-NoMatch $result.Log 'winget configure' "from $arguments"
-        Assert-Match $result.Output 'Each declared package is installed'
+        Assert-Match $result.Output 'Nothing to install'
         Assert-Match $result.Log 'chezmoi apply'
     }
 }
 
-$script:DriftPackages = "'Fixture.Missing' = `$true; 'Fixture.HeldMissing' = @{ Enable = `$true; Hold = `$true }; 'Fixture.Pinned' = @{ Enable = `$true; Version = '2.0' }; 'Fixture.PinnedOld' = @{ Enable = `$true; Version = '1.0' }; 'Fixture.Held' = @{ Enable = `$true; Hold = `$true }; 'Fixture.Old' = `$true"
+$script:DriftPackages = "'Fixture.Missing' = `$true; 'Fixture.HeldMissing' = @{ Enable = `$true; Hold = `$true }; 'Fixture.Pinned' = @{ Enable = `$true; Version = '2.0' }; 'Fixture.PinnedOld' = @{ Enable = `$true; Version = '1.0' }; 'Fixture.Held' = @{ Enable = `$true; Hold = `$true }; 'Fixture.Old' = `$true; 'Fixture.New' = `$true"
 
 function New-TestDriftEnvironment {
     param([string]$Root)
 
     return @{
         NW_FAKE_WINGET_EXPORT   = (New-TestInstalledExport -Root $Root -Without 'Fixture.Missing', 'Fixture.HeldMissing' -Versions @{ 'Fixture.Pinned' = '1.0' })
-        NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $Root -Ids @('Fixture.PinnedOld', 'Fixture.Held', 'Fixture.Old', 'Fixture.Older'))
+        NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $Root -Ids @('Fixture.PinnedOld', 'Fixture.Held', 'Fixture.Old', 'Fixture.Newer'))
     }
 }
 
@@ -71,6 +71,13 @@ Test 'upgrade system also configures outdated packages without a pin or a hold' 
     $names = @([regex]::Matches((Read-TestText (Join-Path $root 'log.txt.configure')), "(?m)^    name: '(.+)'") | ForEach-Object { $_.Groups[1].Value })
     $expected = @('1/4 install Fixture.HeldMissing', '2/4 install Fixture.Missing', '3/4 upgrade Fixture.Old', '4/4 change Fixture.Pinned')
     Assert-True (($names -join ';') -ceq ($expected -join ';')) "The units have the names '$($names -join ';')'."
+
+    # Without useLatest, WinGet DSC accepts the old version.
+    $latest = @([regex]::Matches((Read-TestText (Join-Path $root 'log.txt.configure')), "id: '([^']+)'
+      source: 'winget'
+      useLatest: true") | ForEach-Object { $_.Groups[1].Value })
+
+    Assert-True (($latest -join ' ') -ceq 'Fixture.Missing Fixture.Old') "useLatest is set for '$latest'."
     foreach ($line in $expected) { Assert-Match $result.Output "(?m)^  $([regex]::Escape($line))" }
     Assert-Match $result.Output '(?m)^  4/4 change Fixture\.Pinned 1\.0 -> 2\.0'
     Assert-Match $result.Output 'elevation'
@@ -142,7 +149,7 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-NoMatch $result.Output 'Fixture\.Unexported'
     Assert-Match $result.Log 'winget list --id Fixture\.Unexported --exact --source winget'
     Assert-Match $result.Log 'winget export -o'
-    Assert-NoMatch $result.Log 'winget configure'
+    Assert-NoMatch $result.Log 'winget (configure|upgrade)'
     Assert-Match $result.Log 'chezmoi diff --no-pager'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'Plan recorded an artifact.'

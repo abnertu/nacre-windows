@@ -251,9 +251,9 @@ function Invoke-NwPackageStage {
 
     if (-not $document) {
         $script:NwExitCode = 0
-        $current = ''
-        if ($Update) { $current = ' and current' }
-        Write-Host "Each declared package is installed$current."
+        $upgrade = ''
+        if ($Update) { $upgrade = ' or to upgrade' }
+        Write-Host "Nothing to install$upgrade."
         return
     }
 

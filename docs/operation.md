@@ -1,8 +1,5 @@
 # Operation
 
-Run each command through the machine wrapper, `.\nacre.ps1`, in the machine repository.
-The `nacre` function of the core profile runs the same wrapper from any directory.
-
 The [CLI reference](reference/cli.md) lists each command and option. This guide gives their behavior beyond `nacre help`.
 
 ## Deploy a change
@@ -13,13 +10,9 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 4. Commit the change.
 
 `plan` shows the home diff only when chezmoi is installed.
-`switch` converges packages first, installs module versions next and applies home files last.
-[CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
+`switch` also corrects a wrong pinned version. [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
 
-`switch` installs a missing package and corrects a wrong pinned version. It ignores a newer version.
-`upgrade system` also upgrades each package without `Version` or `Hold`.
-
-Both commands ask WinGet which packages differ, and give only those to WinGet DSC.
+`switch` and `upgrade system` ask WinGet which packages differ, and give only those to WinGet DSC.
 When no package differs, WinGet DSC does not run, and the package stage needs about 10 s.
 WinGet DSC needs about 9 s for each package that differs, and the time of its installer.
 When a WinGet query fails twice, WinGet DSC checks every declared package.
@@ -107,7 +100,6 @@ A failed switch leaves `pending.json` in place. The next complete switch removes
 ## Limits
 
 - WinGet installers are not content-addressed. Pin a `Version` where you need a fixed release.
-- `switch` ensures package presence. Only `upgrade system` upgrades.
 - Sources and tools come from GitHub only.
 - Disabling a declaration withdraws management only. Existing packages and module versions stay.
 - The package, module and home stages run separately. A failure leaves earlier changes in place.
