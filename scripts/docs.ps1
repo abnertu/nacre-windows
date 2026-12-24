@@ -81,6 +81,23 @@ function Get-SettingsReference {
     return $lines
 }
 
+# Note that a role declares or withdraws an entry of the package reference.
+function Add-RoleEntry {
+    param([hashtable]$Entries, [string]$Key, [string]$Role, [bool]$Enable)
+    if (-not $Entries.ContainsKey($Key)) { $Entries[$Key] = @{ In = @(); Out = @(); Text = '' } }
+    $list = 'Out'
+    if ($Enable) { $list = 'In' }
+    $Entries[$Key][$list] += "``$Role``"
+}
+
+# The role cell: the roles that declare the entry, then those that withdraw it.
+function Format-RoleCell {
+    param([hashtable]$Entry)
+    $cell = $Entry.In -join ', '
+    if ($Entry.Out.Count -gt 0) { $cell += ", not $($Entry.Out -join ', ')" }
+    return $cell
+}
+
 function Get-PackagesReference {
     $defaults = (Read-NwLayer -Path (Join-Path $root 'defaults.psd1')).Layer
     $packages = @{}
@@ -99,9 +116,12 @@ function Get-PackagesReference {
 
             foreach ($package in $map.KeyValuePairs) {
                 $id = $package.Item1.Value
+                $enable = $layer['Packages'][$id]['Enable']
+                Add-RoleEntry -Entries $packages -Key $id -Role $role -Enable $enable
+                if (-not $enable) { continue }
                 $comment = $comments[$package.Item1.Extent.StartLineNumber]
                 if (-not $comment) { throw "$($path.Name): '$id' has no comment with its name in nacre or the reason for it." }
-                $packages[$id] = "| ``$id`` | ``$role`` | $comment |"
+                $packages[$id].Text = $comment
             }
         }
 
@@ -109,9 +129,13 @@ function Get-PackagesReference {
             if (-not $layer.ContainsKey($kind)) { continue }
 
             foreach ($name in $layer[$kind].Keys) {
-                $origin = "``$name`` in the PowerShell Gallery"
-                if ($defaults[$kind][$name].ContainsKey('Repo')) { $origin = "``$($defaults[$kind][$name]['Repo'])``" }
-                $content["$kind $name"] = "| ``$name`` | $($kind.TrimEnd('s').ToLowerInvariant()) | ``$role`` | $origin |"
+                if (-not $defaults[$kind].ContainsKey($name)) { throw "$($path.Name): $kind.$name is not in defaults.psd1. Declare it there with Enable = `$false." }
+                $key = "$kind $name"
+                Add-RoleEntry -Entries $content -Key $key -Role $role -Enable $layer[$kind][$name]['Enable']
+                $content[$key].Name = $name
+                $content[$key].Kind = $kind.TrimEnd('s').ToLowerInvariant()
+                $content[$key].Text = "``$name`` in the PowerShell Gallery"
+                if ($defaults[$kind][$name].ContainsKey('Repo')) { $content[$key].Text = "``$($defaults[$kind][$name]['Repo'])``" }
             }
         }
     }
@@ -125,13 +149,13 @@ function Get-PackagesReference {
         ''
         '| WinGet id | Role | In nacre |'
         '| --- | --- | --- |'
-        Get-NwSortedKeys $packages | ForEach-Object { $packages[$_] }
+        Get-NwSortedKeys $packages | Where-Object { $packages[$_].In } | ForEach-Object { "| ``$_`` | $(Format-RoleCell $packages[$_]) | $($packages[$_].Text) |" }
         ''
         '## Sources, tools and modules'
         ''
         '| Name | Kind | Role | Origin |'
         '| --- | --- | --- | --- |'
-        Get-NwSortedKeys $content | ForEach-Object { $content[$_] }
+        Get-NwSortedKeys $content | Where-Object { $content[$_].In } | ForEach-Object { "| ``$($content[$_].Name)`` | $($content[$_].Kind) | $(Format-RoleCell $content[$_]) | $($content[$_].Text) |" }
     )
 }
 
