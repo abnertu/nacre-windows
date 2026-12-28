@@ -36,10 +36,10 @@ jobs:
       - name: Install PSScriptAnalyzer
         shell: pwsh
         run: Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
-      - name: Check PowerShell Format
+      - name: Check Format
         shell: pwsh
         run: pwsh -NoProfile -File scripts/format.ps1 -Check
-      - name: Find Script Defects and Broken Links
+      - name: Find Defects and Broken Links
         shell: pwsh
         run: pwsh -NoProfile -File scripts/lint.ps1
       - name: Check Generated References

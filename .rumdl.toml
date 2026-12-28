@@ -1,0 +1,5 @@
+# Markdown layout and links, for scripts/format.ps1 and scripts/lint.ps1.
+[global]
+# MD013: a line holds one sentence or one paragraph. MD076: a list can mix
+# items of one line and of several paragraphs.
+disable = ["MD013", "MD076"]

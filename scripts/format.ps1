@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Format every PowerShell file in the repository.
+    Format every PowerShell, Markdown and YAML file in the repository.
 .DESCRIPTION
     Invoke-Formatter applies PSScriptAnalyzerSettings.psd1. Then an AST pass
     applies the blank-line rules that PSScriptAnalyzer does not have:
@@ -13,6 +13,9 @@
 
     A comment directly above a statement belongs to that statement. The
     first and the last statement of a block get no padding.
+
+    rumdl formats the Markdown files with .rumdl.toml, and yamlfmt formats
+    the YAML files with .yamlfmt.yml.
 
     -Check changes nothing. It lists each file that is not formatted and
     exits with code 1.
@@ -212,9 +215,24 @@ foreach ($file in $files) {
     }
 }
 
-if ($Check -and $unformatted.Count -gt 0) {
-    foreach ($relative in $unformatted) { Write-Host "Not formatted: $relative" }
-    Write-Host 'Run scripts/format.ps1 to format them.'
+foreach ($relative in $unformatted) { if ($Check) { Write-Host "Not formatted: $relative" } }
+$failed = $Check -and $unformatted.Count -gt 0
+
+$tools = @{
+    rumdl   = @{ $true = @('fmt', '--check', '--no-cache', '.'); $false = @('fmt', '--no-cache', '.') }
+    yamlfmt = @{ $true = @('-dstar', '-lint', '**/*.{yml,yaml}'); $false = @('-dstar', '**/*.{yml,yaml}') }
+}
+
+foreach ($name in @('rumdl', 'yamlfmt')) {
+    $tool = & (Join-Path $PSScriptRoot 'get-tool.ps1') $name
+    $arguments = $tools[$name][[bool]$Check]
+    Push-Location -LiteralPath $root
+    try { & $tool @arguments } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { $failed = $true }
+}
+
+if ($failed) {
+    if ($Check) { Write-Host 'Run scripts/format.ps1 to format the files.' }
     exit 1
 }
 

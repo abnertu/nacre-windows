@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-    Find script defects and broken Markdown links.
+    Find defects in the scripts, the documents and the workflows.
 .DESCRIPTION
     Runs the PSScriptAnalyzer rules below on each PowerShell file. The rules
     find defects and syntax that Windows PowerShell 5.1 cannot read. The
     layout belongs to scripts/format.ps1.
 
-    Checks each relative link and each anchor in the Markdown files. It
-    fetches no external address.
+    rumdl checks the Markdown files, with each relative link and each anchor.
+    It fetches no external address. actionlint checks the GitHub workflows.
 
-    Prints one line for each finding, and exits with 1 after a finding.
+    Prints each finding, and exits with 1 after a finding.
 .EXAMPLE
     pwsh -NoProfile -File scripts/lint.ps1
 #>
@@ -67,61 +67,17 @@ foreach ($name in $files | Where-Object { $_ -match '\.(ps1|psd1)$' }) {
     }
 }
 
-# The lines of a Markdown file outside its code blocks.
-function Get-MarkdownLine {
-    param([string]$Path)
-    $fence = $false
-
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
-        if ($line -match '^\s*```') { $fence = -not $fence; $line = '' } elseif ($fence) { $line = '' }
-        $line
-    }
-}
-
-# The anchors that GitHub gives the headings of a file.
-function Get-MarkdownAnchor {
-    param([string]$Path)
-    $seen = @{}
-
-    foreach ($line in Get-MarkdownLine $Path) {
-        if ($line -notmatch '^#{1,6}\s+(.+?)\s*$') { continue }
-        $text = $Matches[1] -replace '\[([^\]]*)\]\([^)]*\)', '$1'
-        $slug = ($text.ToLowerInvariant() -replace '[^\p{L}\p{N}\s_-]', '') -replace '\s', '-'
-
-        if ($seen.ContainsKey($slug)) {
-            $seen[$slug]++
-            "$slug-$($seen[$slug])"
-        } else {
-            $seen[$slug] = 0
-            $slug
-        }
-    }
-}
-
-foreach ($name in $files | Where-Object { $_ -match '\.md$' }) {
-    $path = Join-Path $root $name
-    $number = 0
-
-    foreach ($line in Get-MarkdownLine $path) {
-        $number++
-
-        foreach ($match in [regex]::Matches(($line -replace '`[^`]*`', ''), '\]\(([^)\s]+)\)')) {
-            $link = $match.Groups[1].Value
-            if ($link -match '^[a-z][a-z0-9+.-]*:') { continue }
-            $file, $anchor = $link -split '#', 2
-            $target = $path
-            if ($file) { $target = Join-Path (Split-Path -Parent $path) $file }
-
-            if (-not (Test-Path -LiteralPath $target)) {
-                $findings += "$name`:$number`: the link '$link' names no file."
-            } elseif ($anchor -and @(Get-MarkdownAnchor $target) -cnotcontains $anchor) {
-                $findings += "$name`:$number`: the link '$link' names no heading."
-            }
-        }
-    }
-}
-
 $findings | ForEach-Object { Write-Host $_ }
-if ($findings.Count -gt 0) { exit 1 }
-Write-Host "No finding in $($files.Count) files."
+$failed = $findings.Count -gt 0
+
+foreach ($check in @(@('rumdl', 'check', '--no-cache', '.'), @('actionlint'))) {
+    $tool = & (Join-Path $PSScriptRoot 'get-tool.ps1') $check[0]
+    $arguments = @($check | Select-Object -Skip 1)
+    Push-Location -LiteralPath $root
+    try { & $tool @arguments } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { $failed = $true }
+}
+
+if ($failed) { exit 1 }
+Write-Host 'No finding.'
 exit 0
