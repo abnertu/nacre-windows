@@ -9,7 +9,7 @@
 - Author commits as the user alone. Add no agent trailers or links, such as `Co-Authored-By` or a session URL.
 - Commit as the plan progresses.
 - Before you push, squash related commits into one commit to keep the history clean.
-- Push only after the user approves that push.
+- Push only after the user approves that push. A push is public and starts pipelines.
 
 ## Releases
 
@@ -19,7 +19,7 @@
 - Release in this order:
   1. Update the version files and the changelog in one commit, such as `chore(release): prepare 1.2.3`.
   2. Push the commit to the default branch.
-  3. Wait until the branch pipeline of that commit passes.
+  3. Wait until the branch pipeline of that commit passes. The tag pipeline runs no checks.
   4. Tag that commit with an annotated tag: `git tag -a 1.2.3 -m "Release 1.2.3" <commit>`. Tag a release candidate as `1.2.3-rc.1`.
   5. Push the tag alone: `git push origin 1.2.3`. The tag pipeline creates the release and publishes any package.
 - Push the commit and the tag in separate pushes. Do not use `git push --follow-tags`. One push starts two overlapping pipelines, and a single runner queues the tag pipeline.
@@ -27,11 +27,15 @@
 ## Tests
 
 - Add a test to the repo only when it guards behavior that no existing test covers.
-- The test must fail when that behavior breaks. Weigh this before you add each test.
+- The test must fail when that behavior breaks. Weigh this before you add each test. A test that cannot fail hides the break that it claims to guard.
 - Run throwaway tests freely to check your work.
 - Keep throwaway tests out of the repo unless they meet the bar above.
 - Never touch the live home, registry, PATH, packages or `%LOCALAPPDATA%\nacre-windows` in a test. Use temporary roots and fake native commands.
-- Run the suite under both hosts, then check the format, the source, the references and whitespace:
+
+## Validation
+
+- Load the `code-quality` skill before you change code.
+- After a code change, run the suite under both hosts. Then check the format, the source, the references and whitespace:
 
   ```powershell
   pwsh -NoProfile -File tests/run-tests.ps1
@@ -42,22 +46,25 @@
   git diff --check
   ```
 
+- After a change of Markdown files only, run the last four commands.
+
 ## CI
 
 - Keep a CI check only when it catches a concrete failure that no existing check covers.
 - Identify that failure before you add or keep the check.
 - Apply the test rules to CI checks too.
 - Run the repo's entry points against real inputs or isolated fixtures.
-- Reject duplicate checks, source-text assertions, copied inventories and checks that only prove that a command or file exists.
+- Reject duplicate checks, source-text assertions, copied inventories and checks that only prove that a command or file exists. Such a check adds run time and catches no failure.
 - Propagate command failures.
-- Count a missing prerequisite or skipped required coverage as a failure.
-- Run the checks in branch and pull request pipelines, never in tag pipelines. A tag pipeline builds and smoke-tests any package, publishes it, and then creates the release.
-- Start each release job with a check that the tagged commit is on the default branch.
+- Count a missing prerequisite or skipped required coverage as a failure. A skipped check otherwise reports success.
+- Run the checks in branch and pull request pipelines, never in tag pipelines. A tag pipeline builds and smoke-tests any package, publishes it, and then creates the release. The branch pipeline already checked the tagged commit.
+- Start each release job with a check that the tagged commit is on the default branch. A tag can point at a commit that no branch pipeline checked.
 - Match release jobs to the tag format of the version, such as `/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/`.
 - Protect the release tags. Only protected refs can read the release credentials.
 - A tag pipeline uses the CI config of the tagged commit. Merge a CI change to the default branch before you tag.
 - After you change these rules, audit the repo against them.
-- Validate changes locally. Then verify the required CI on the pushed commit.
+- Validate changes locally. Then verify the required CI on the pushed commit. The CI environment differs from the local one.
+- Set a time limit for each job, such as `timeout-minutes` or `timeout`. A hung job otherwise holds a runner until the host limit.
 - Report each uncovered contract and each unavailable check.
 - Name CI files in kebab-case by purpose, such as `deploy-production.yml`.
 - Keep reserved host filenames, including `.gitlab-ci.yml`.
@@ -70,9 +77,10 @@
 - Prefer a specific purpose, such as `deploy-production.yml`, over a vague name, such as `production.yml`.
 - Omit redundant host or artifact words, as in `github-action-build.yml` and `build-workflow.yml`.
 - Name each workflow, job and step by its target and action.
-- Keep job display names unique within the repository.
+- Keep job display names unique within the repository. Required checks select a job by its name.
 - Update dispatch references, dependencies, release gates, required check contexts and badges together when renaming CI artifacts.
 - Run the checks in a workflow on `pull_request` and on `push` to branches.
+- In a workflow with a `paths` filter, include each local action and each reusable workflow that the workflow uses. A change to one of them then starts the workflow.
 - Run the release in a separate workflow on `push` of tags that match `[0-9]+.[0-9]+.[0-9]+` and `[0-9]+.[0-9]+.[0-9]+-*`.
 - Check out release jobs with `fetch-depth: 0`, so that the ancestry check sees the default branch.
 - Keep release secrets in an environment that allows only the release tags. Protect the tags with a tag ruleset.
@@ -82,6 +90,8 @@
 - Keep each doc concise and plain. Each sentence must carry information.
 - Write only standing rules in `AGENTS.md`. A standing rule changes how an agent does later, unrelated tasks.
 - Record a fact about one place or one failure at its source: a code comment, a test, a commit body, an ADR or an issue.
+- Generate a reference for options, commands and an API from the code. Write Markdown by hand only for content that no declaration holds. A hand-copied table goes stale.
+- Give the reason of a rule in the same list item, when an agent cannot derive it. The reason decides the cases that the rule does not name.
 - Write English docs in US English, to the [ASD-STE100](https://www.asd-ste100.org/) writing rules:
   - Give one instruction in each sentence.
   - Write instructions in the imperative and in the active voice.
@@ -104,7 +114,8 @@
 ## Secrets
 
 - Never read or print secrets or mutable application data. Secrets include credentials, private keys, tokens and local identity.
-- Keep secrets out of Git, artifacts, command arguments and logs.
+- Keep them out of Git, artifacts, command arguments, logs and error messages.
+- Use synthetic values in tests and fixtures.
 
 ## Code
 
@@ -118,6 +129,9 @@
 - Hash JSON from `ConvertTo-NwJson` only. `ConvertTo-Json` output differs between 5.1 and 7, so artifact identifiers would differ.
 - Keep the build static. Read host state only in `switch`, `rollback`, `plan`, `status`, `packages`, `checkhealth`, `changes`, `generations` and `uninstall`.
 - Key each collection by identifier, so that a later layer can withdraw an entry.
+- Never capture or redirect the output of `winget configure` or of a function that runs it. WinGet then drops its progress, its colors and the console encoding.
+- Change `templates/machine/nacre.ps1` only for a functional reason. Each change makes `install.ps1` warn on every machine until its owner copies the file.
+- Keep each core command compatible with the wrappers of earlier releases. The core cannot update the wrapper of a machine.
 
 ## Ownership and deployment
 
@@ -129,6 +143,8 @@
 - Give each target one owner. Reject declared ownership conflicts in build. Check host-resolved module paths for ownership conflicts in preflight.
 - Never apply a source archive through a link. The archive owns its directory exactly, so it would delete the worktree.
 - Record intent in `pending.json` before a mutation. Clear it only after success.
+- Change the state directory only under `Invoke-NwLocked` with the kind `state`, and write its records with `Write-NwRecord`. Otherwise a second run or a crash can damage them.
+- Never run `docs/assets/demo/record.ps1` on a workstation. It installs packages and writes home files. Use `record-in-sandbox.ps1`.
 - Make a disabled declaration withdraw management only. Keep installed packages and module versions. Delete only staging directories owned by nacre-windows.
 - Never capture host state into a machine repository automatically.
 - Limit execution policy changes to `CurrentUser` for an installed edition with managed modules and an effective local `Restricted` policy.

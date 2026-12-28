@@ -86,15 +86,16 @@ Preview the changes, then apply them:
 
 `plan` lists each missing package, each module install and the home diff.
 `switch` installs the packages, then the modules, then the home files.
-Only `upgrade system` upgrades an installed package.
+`switch` changes an installed package only when its version is not the declared `Version`. `upgrade system` also upgrades the others.
 `checkhealth` reports problems, and `packages` lists each package with its state.
+`rollback` applies an earlier switch again, and `uninstall` stops managing the host.
 
 ## Documentation
 
 | Guide | Content |
 | --- | --- |
 | [Configuration](docs/configuration.md) | Packages, home files, sources, tools, Herdr, modules and the execution policy. |
-| [Operation](docs/operation.md) | Deploy, inspect, upgrade the core, recover, ownership and limits. |
+| [Operation](docs/operation.md) | Deploy, inspect, roll back, upgrade the core, uninstall, recover, ownership and limits. |
 | [Composition model](CONTEXT.md) | Boundaries, evaluation, the deployment flow and pins. |
 | [Demo recorder](docs/assets/demo/README.md) | How Windows Sandbox records the GIF, and the gates. |
 
