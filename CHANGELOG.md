@@ -5,6 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+The machine wrapper `nacre.ps1` stays the same.
+
+### Added
+
+- `generations` lists the completed switches. The last switch of an older version is generation 1.
+- `rollback` applies the artifact of an earlier generation again. It deletes no home file and downgrades no package without a declared `Version`.
+- `changes` shows the packages that the last package run installed, upgraded or removed, or those of each run since a time.
+- `uninstall` shows what it deletes and what stays. With `-Yes`, it deletes the state of nacre-windows and keeps the packages and the home files.
+- The operation guide tells you how to upgrade PowerShell, to return to an earlier state and to stop managing a host.
+
+### Changed
+
+- `status` shows the number of the newest generation.
+- A package run that changes a package needs about 9 s more, to record the versions.
+
+### Fixed
+
+- `switch` stops before the first change when `XDG_CONFIG_HOME` has another value. It left the marker of an interrupted switch.
+
 ## [0.2.0] - 2026-12-23
 
 Copy `templates/machine/nacre.ps1` into the machine repository. An old wrapper runs the new core, but it has no `-Json` and does not work from Git Bash.
@@ -92,7 +113,8 @@ Copy `templates/machine/nacre.ps1` into the machine repository. An old wrapper r
 
 - `lock core`; run `upgrade self`.
 
-[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.2.0...HEAD
+[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/abnertu/nacre-windows/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/abnertu/nacre-windows/compare/0.1.5...0.2.0
 [0.1.5]: https://github.com/abnertu/nacre-windows/compare/0.1.4...0.1.5
 [0.1.4]: https://github.com/abnertu/nacre-windows/compare/0.1.3...0.1.4
