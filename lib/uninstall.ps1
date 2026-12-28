@@ -4,9 +4,20 @@ Set-StrictMode -Version Latest
 
 # What nacre-windows writes to its state directory. The machine wrapper caches
 # the core there before each command, so the core alone is no deployment.
-$script:NwStateNames = @('builds', 'generations', 'changes', 'chezmoi-cache', 'chezmoistate.boltdb', 'current.json', 'pending.json', 'packages.winget')
+$script:NwStateNames = @('builds', 'generations', 'changes', 'chezmoi-cache', 'chezmoistate.boltdb', 'current.json', 'current.json.tmp', 'pending.json', 'pending.json.tmp', 'packages.winget')
 
 function Invoke-NwUninstall {
+    param([switch]$Yes)
+
+    if ($Yes) {
+        Invoke-NwLocked -MutexKind 'state' -MutexPath (Get-NwStateRoot) -MutexBody { Remove-NwState -Yes }
+    } else {
+        Remove-NwState
+    }
+}
+
+# Show what goes and what stays. With -Yes, delete the state.
+function Remove-NwState {
     param([switch]$Yes)
     $state = Get-NwStateRoot
     $managed = @($script:NwStateNames | Where-Object { Test-Path -LiteralPath (Join-Path $state $_) })

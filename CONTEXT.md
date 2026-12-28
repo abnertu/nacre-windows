@@ -38,6 +38,9 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 9. Link the Herdr plugins. Keep a disabled plugin disabled.
 10. Write the generation and `current.json`. Remove `pending.json`.
 
+`switch`, `rollback` and `uninstall -Yes` hold one lock of the state directory from start to end. A second run waits.
+Each record replaces its file in one step, so a crash leaves the earlier record.
+
 A failure leaves `pending.json` in place, and `checkhealth` reports it. The stages share no rollback transaction.
 
 `generations\<n>.json` holds the artifact identifier, the revision and the time of a completed switch.

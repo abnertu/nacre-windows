@@ -63,8 +63,13 @@ Test 'generations skips a record that a crash left incomplete' {
         Assert-Success (Invoke-Nw -Root $root -Arguments @('status'))
     }
 
+    # A second name of each file keeps the old text only when a write replaces
+    # the file in one step. A crash during a write in place would leave a part.
+    $records = @{ 'generation' = 'state\generations\3.json'; 'current' = 'state\current.json' }
+    foreach ($name in $records.Keys) { New-Item -ItemType HardLink -Path (Join-Path $root "$name.old") -Target (Join-Path $root $records[$name]) | Out-Null }
     Invoke-TestGenerations -Root $root -Contents 'c' | Out-Null
     Assert-True ((Get-TestGenerationMarks $root) -ceq ' 1, 2,*3') 'The next switch did not replace the empty record.'
+    foreach ($name in $records.Keys) { Assert-True ((Read-TestText (Join-Path $root "$name.old")) -ceq $content) "The $name record was written in place." }
 }
 
 Test 'rollback applies an earlier artifact as the newest generation' {
@@ -116,6 +121,44 @@ Test 'rollback applies an earlier artifact as the newest generation' {
     Assert-True ((Get-TestGenerationMarks $root) -ceq ' 1, 2, 3, 4, 5, 6,*7') 'A switch did not return to the declaration.'
 }
 
+Test 'a second run waits for a running switch' {
+    $root = New-TestMachine -WithoutRoleModules
+    Invoke-TestGenerations -Root $root -Contents 'a' | Out-Null
+    $hold = Join-Path $root 'hold'
+
+    $cases = @(
+        @{ Arguments = @('switch', '-Yes'); Marks = ' 1, 2,*3' }
+        # The running switch adds generation 4, so the target is 3 and not 2.
+        @{ Arguments = @('rollback', '-Yes'); Output = 'Roll back to generation 3 '; Marks = ' 1, 2, 3, 4,*5' }
+        @{ Arguments = @('uninstall', '-Yes'); Marks = '' }
+    )
+
+    foreach ($case in $cases) {
+        $runs = @()
+        Set-TestFile $hold ''
+        [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
+
+        try {
+            Set-TestFile (Join-Path $root 'machine\files\.vimrc') "first $($case.Arguments[0])`n"
+            $runs += Start-Nw -Root $root -Name 'first' -Arguments @('switch', '-Yes')
+            Wait-TestText (Join-Path $root 'log.txt') 'chezmoi apply'
+            Set-TestFile (Join-Path $root 'machine\files\.vimrc') "second $($case.Arguments[0])`n"
+            $runs += Start-Nw -Root $root -Name 'second' -Arguments $case.Arguments
+            Wait-TestText (Join-Path $root 'second.txt') 'Another nacre-windows run'
+            Assert-True (Test-Path (Join-Path $root 'state\pending.json')) 'The first run was over before the second started.'
+        } finally {
+            Remove-Item -LiteralPath $hold
+            Wait-Nw $runs
+        }
+
+        foreach ($run in $runs) { Assert-True ($run.ExitCode -eq 0) "$($case.Arguments[0]): $(Read-TestText (Join-Path $root 'first.txt')) $(Read-TestText (Join-Path $root 'second.txt'))" }
+        if ($case['Output']) { Assert-Match (Read-TestText (Join-Path $root 'second.txt')) $case.Output }
+        if ($case.Marks) { Assert-True ((Get-TestGenerationMarks $root) -ceq $case.Marks) "After $($case.Arguments[0]), the list is '$(Get-TestGenerationMarks $root)'." }
+    }
+
+    Assert-True (-not (Test-Path (Join-Path $root 'state\builds'))) 'Uninstall did not delete the state after the switch.'
+}
+
 Test 'rollback refuses a wrong number and a changed artifact and changes nothing' {
     $root = New-TestMachine -WithoutRoleModules
     Assert-Failure (Invoke-Nw -Root $root -Arguments @('rollback')) 'no earlier generation'
@@ -153,7 +196,7 @@ Test 'rollback refuses a wrong number and a changed artifact and changes nothing
 }
 
 Test 'changes shows what a package stage changed' {
-    $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ 'Fixture.New' = `$true; 'Fixture.Old' = `$true; 'Fixture.Odd' = `$true; 'Fixture.Blind' = `$true; 'Fixture.Late' = `$true }"
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ 'Fixture.New' = `$true; 'Fixture.Old' = `$true; 'Fixture.Odd' = `$true; 'Fixture.Blind' = `$true; 'Fixture.Late' = `$true; 'Fixture.Broken' = `$true }"
     $result = Invoke-Nw -Root $root -Arguments @('changes')
     Assert-Success $result
     Assert-Match $result.Output 'No recorded package change'
@@ -169,11 +212,14 @@ Test 'changes shows what a package stage changed' {
 
     # Export never matches Fixture.Late, which is installed after the run, and it
     # never knows the version of Fixture.Blind.
-    Move-Item (New-TestInstalledExport -Root $root -Without 'Fixture.Late' -Versions @{ 'Fixture.New' = '3.0'; 'Fixture.Old' = '1.1'; 'Fixture.Odd' = '5.0'; 'Fixture.Blind' = '' }) $after
-    $before = New-TestInstalledExport -Root $root -Without 'Fixture.New', 'Fixture.Odd', 'Fixture.Late' -Versions @{ 'Fixture.Blind' = '' }
-    # Export does not match Fixture.Odd, but winget list does.
-    $environment = @{ NW_FAKE_WINGET_EXPORT = $before; NW_FAKE_WINGET_EXPORT_AFTER = $after; NW_FAKE_WINGET_INSTALLED = 'Fixture.Odd'; NW_FAKE_WINGET_INSTALLED_AFTER = 'Fixture.Odd;Fixture.Late'; NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Fixture.Old', 'Fixture.Odd')); NW_FAKE_WINGET_EXIT = '-2147467259' }
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment $environment) '0x80004005'
+    Move-Item (New-TestInstalledExport -Root $root -Without 'Fixture.Late', 'Fixture.Broken' -Versions @{ 'Fixture.New' = '3.0'; 'Fixture.Old' = '1.1'; 'Fixture.Odd' = '5.0'; 'Fixture.Blind' = '' }) $after
+    $before = New-TestInstalledExport -Root $root -Without 'Fixture.New', 'Fixture.Odd', 'Fixture.Late', 'Fixture.Broken' -Versions @{ 'Fixture.Blind' = '' }
+    # Export does not match Fixture.Odd, but winget list does. WinGet cannot tell
+    # after the run whether Fixture.Broken is installed.
+    $environment = @{ NW_FAKE_WINGET_EXPORT = $before; NW_FAKE_WINGET_EXPORT_AFTER = $after; NW_FAKE_WINGET_INSTALLED = 'Fixture.Odd'; NW_FAKE_WINGET_INSTALLED_AFTER = 'Fixture.Odd;Fixture.Late'; NW_FAKE_WINGET_BROKEN_AFTER = 'Fixture.Broken'; NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Fixture.Old', 'Fixture.Odd')); NW_FAKE_WINGET_EXIT = '-2147467259' }
+    $result = Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment $environment
+    Assert-Failure $result '0x80004005'
+    Assert-Match $result.Output 'will not show Fixture\.Broken'
 
     $expected = '(?m)^\d{4}-\d\d-\d\d \d\d:\d\d\r?\n\+ Fixture\.Late unknown\r?\n\+ Fixture\.New 3\.0\r?\n~ Fixture\.Odd unknown -> 5\.0\r?\n~ Fixture\.Old 1\.0 -> 1\.1\r?\n(?!.*[+~-] )'
     Assert-Match (Invoke-Nw -Root $root -Arguments @('changes')).Output $expected

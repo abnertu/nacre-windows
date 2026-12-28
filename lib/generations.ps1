@@ -78,7 +78,7 @@ function Add-NwGeneration {
     if ($generations.Count -eq 0 -or $newest.Id -ne $Id) { $new += @{ Number = $number; Id = $Id; Revision = $Revision; Switched = $Switched } }
 
     foreach ($generation in $new) {
-        Write-NwJson (Join-Path $directory "$($generation.Number).json") @{ Id = $generation.Id; Revision = $generation.Revision; Switched = $generation.Switched }
+        Write-NwRecord (Join-Path $directory "$($generation.Number).json") @{ Id = $generation.Id; Revision = $generation.Revision; Switched = $generation.Switched }
     }
 }
 
@@ -143,34 +143,37 @@ function Get-NwHomeTargets {
 function Invoke-NwRollback {
     param([string[]]$Names = @(), [switch]$Yes)
     if ($Names.Count -gt 1 -or ($Names.Count -eq 1 -and $Names[0] -notmatch '^[1-9][0-9]{0,8}\z')) { throw 'Usage: rollback [<generation>], with a number that nacre generations lists.' }
-    $generations = Get-NwGenerations
 
-    if ($Names.Count -eq 1) {
-        $target = $generations | Where-Object { $_.Number -eq [int]$Names[0] }
-        if (-not $target) { throw "There is no generation $($Names[0]). nacre generations lists them." }
-    } else {
-        if ($generations.Count -lt 2) { throw 'There is no earlier generation.' }
-        $target = $generations[-2]
+    Invoke-NwLocked -MutexKind 'state' -MutexPath (Get-NwStateRoot) -MutexBody {
+        $generations = Get-NwGenerations
+
+        if ($Names.Count -eq 1) {
+            $target = $generations | Where-Object { $_.Number -eq [int]$Names[0] }
+            if (-not $target) { throw "There is no generation $($Names[0]). nacre generations lists them." }
+        } else {
+            if ($generations.Count -lt 2) { throw 'There is no earlier generation.' }
+            $target = $generations[-2]
+        }
+
+        # The newest generation, also through an earlier one with its artifact,
+        # brings a host back after a switch that failed. It adds no generation.
+        $newest = $generations[-1]
+        if ($target.Id -eq $newest.Id) { $target = $newest }
+        $build = Read-NwArtifact $target.Id
+        Write-Host "Roll back to generation $($target.Number) of $(Format-NwTime $target.Switched): $($build.Path)"
+
+        try {
+            $declared = @(Get-NwHomeTargets $build)
+            $replaced = @($newest.Id)
+            # A failed switch can have applied its artifact in part.
+            $pending = Join-Path (Get-NwStateRoot) 'pending.json'
+            if (Test-Path -LiteralPath $pending) { $replaced += (Read-NwJson $pending)['Id'] }
+            $names = @($replaced | ForEach-Object { Get-NwHomeTargets (Read-NwArtifact $_) } | Where-Object { $declared -notcontains $_ } | Sort-Object -Unique)
+            foreach ($name in $names) { Write-Host "Not in generation $($target.Number), but a rollback deletes nothing: ~/$name" }
+        } catch {
+            Write-Warning "The files that stay are unknown: $($_.Exception.Message)"
+        }
+
+        Invoke-NwConvergence -Build $build -Revision $target.Revision -Yes:$Yes
     }
-
-    # The newest generation, also through an earlier one with its artifact,
-    # brings a host back after a switch that failed. It adds no generation.
-    $newest = $generations[-1]
-    if ($target.Id -eq $newest.Id) { $target = $newest }
-    $build = Read-NwArtifact $target.Id
-    Write-Host "Roll back to generation $($target.Number) of $(Format-NwTime $target.Switched): $($build.Path)"
-
-    try {
-        $declared = @(Get-NwHomeTargets $build)
-        $replaced = @($newest.Id)
-        # A failed switch can have applied its artifact in part.
-        $pending = Join-Path (Get-NwStateRoot) 'pending.json'
-        if (Test-Path -LiteralPath $pending) { $replaced += (Read-NwJson $pending)['Id'] }
-        $names = @($replaced | ForEach-Object { Get-NwHomeTargets (Read-NwArtifact $_) } | Where-Object { $declared -notcontains $_ } | Sort-Object -Unique)
-        foreach ($name in $names) { Write-Host "Not in generation $($target.Number), but a rollback deletes nothing: ~/$name" }
-    } catch {
-        Write-Warning "The files that stay are unknown: $($_.Exception.Message)"
-    }
-
-    Invoke-NwConvergence -Build $build -Revision $target.Revision -Yes:$Yes
 }

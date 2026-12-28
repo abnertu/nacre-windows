@@ -36,6 +36,29 @@ function Read-TestPackage {
 
 $script:TestCoreLock = "{ `"Core`": { `"Repo`": `"abnertu/nacre-windows`", `"Rev`": `"$('c' * 40)`", `"Sha256`": `"$('d' * 64)`" } }"
 
+Test 'lock waits while the machine wrapper writes the core pin' {
+    $root = New-TestLockMachine -Modules 'foo = $true' -Lock $script:TestCoreLock
+    New-TestModulePackage -Gallery (Join-Path $root 'gallery') -Id 'Foo' -Version '1.0' | Out-Null
+    $path = Join-Path $root 'machine\nacre-windows.lock.json'
+    # The name that Write-CorePin in templates/machine/nacre.ps1 gives its mutex.
+    # The full path has no short names, such as RUNNER~1 in a temporary directory.
+    $mutex = New-Object Threading.Mutex($false, "Global\nacre-windows-lock-$(Get-NwTextSha256 ([IO.Path]::GetFullPath($path).ToUpperInvariant()))")
+    [void]$mutex.WaitOne()
+    $run = $null
+
+    try {
+        $run = Start-Nw -Root $root -Name 'lock' -Arguments @('lock', 'foo') -Environment @{ NACRE_WINDOWS_GALLERY = (Join-Path $root 'gallery') }
+        Wait-TestText (Join-Path $root 'lock.txt') 'Another nacre-windows run'
+        Assert-True (-not (Read-TestLock $root).ContainsKey('Modules')) 'lock wrote while the wrapper held the mutex.'
+    } finally {
+        $mutex.ReleaseMutex()
+        $mutex.Dispose()
+        if ($run) { Wait-Nw $run }
+    }
+
+    Assert-True ((Read-TestLock $root)['Modules'].ContainsKey('Foo')) "lock wrote no pin: $(Read-TestText (Join-Path $root 'lock.txt'))"
+}
+
 Test 'lock pins the canonical Id, the newest stable version, the checksum, editions and dependency ranges' {
     $root = New-TestLockMachine -Modules 'foo = $true' -Lock $script:TestCoreLock
     $gallery = Join-Path $root 'gallery'

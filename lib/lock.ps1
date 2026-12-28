@@ -350,26 +350,6 @@ function Get-NwModulePin {
     }
 }
 
-function Invoke-NwLockWrite {
-    param([string]$Path, [scriptblock]$Update)
-    # Keep this mutex name in sync with the standalone machine wrapper.
-    $full = [IO.Path]::GetFullPath($Path)
-    $key = Get-NwTextSha256 $full.ToUpperInvariant()
-    $mutex = [Threading.Mutex]::new($false, "Global\nacre-windows-lock-$key")
-
-    try {
-        try { [void]$mutex.WaitOne() } catch [Threading.AbandonedMutexException] { }
-
-        try {
-            & $Update
-        } finally {
-            $mutex.ReleaseMutex()
-        }
-    } finally {
-        $mutex.Dispose()
-    }
-}
-
 function Write-NwLockFile {
     param([string]$Path, [string]$Text)
     $temporary = $Path + '.tmp-' + [guid]::NewGuid().ToString('N')
@@ -404,7 +384,8 @@ function Lock-NwPins {
 
     $targets = Assert-NwLockArguments -Config $Config -Names $Names -Rev $Rev -Version $Version
 
-    Invoke-NwLockWrite -Path $LockPath -Update {
+    # Keep the name of this mutex in sync with the standalone machine wrapper.
+    Invoke-NwLocked -MutexKind 'lock' -MutexPath $LockPath -MutexBody {
         $lock = Read-NwLock $LockPath
         $newIds = @()
         $messages = @()

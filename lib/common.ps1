@@ -208,6 +208,62 @@ function Write-NwJson {
     Write-NwText $Path ((ConvertTo-NwJson $Value) + "`n")
 }
 
+# Write a record of the state directory in one step, so that a crash leaves the
+# earlier record or none. The text is on the disk before the rename. The caller
+# holds the state lock, so one name for the temporary file is enough.
+function Write-NwRecord {
+    param([string]$Path, $Value)
+    New-NwDirectory (Split-Path -Parent $Path)
+    $temporary = "$Path.tmp"
+    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes((ConvertTo-NwJson $Value) + "`n")
+
+    try {
+        $stream = [IO.File]::Create($temporary)
+
+        try {
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Flush($true)
+        } finally {
+            $stream.Dispose()
+        }
+
+        if ([IO.File]::Exists($Path)) {
+            [IO.File]::Replace($temporary, $Path, [NullString]::Value)
+        } else {
+            [IO.File]::Move($temporary, $Path)
+        }
+    } finally {
+        [IO.File]::Delete($temporary)
+    }
+}
+
+# Run a script block while this process holds a lock of this host. $MutexPath is
+# the file or directory that the lock protects, and $MutexKind separates the
+# locks of one path. The block sees the variables of its caller, so the names
+# here must not hide them.
+function Invoke-NwLocked {
+    param([string]$MutexKind, [string]$MutexPath, [scriptblock]$MutexBody)
+    $mutexKey = Get-NwTextSha256 ([IO.Path]::GetFullPath($MutexPath).TrimEnd('\').ToUpperInvariant())
+    $mutex = New-Object Threading.Mutex($false, "Global\nacre-windows-$MutexKind-$mutexKey")
+    $mutexHeld = $false
+
+    try {
+        # An abandoned lock belongs to this process: its owner ended without a release.
+        try { $mutexHeld = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $mutexHeld = $true }
+        if (-not $mutexHeld) { Write-Host "Another nacre-windows run uses '$MutexPath'. This run waits for its end." }
+
+        # Short waits, because PowerShell handles Ctrl+C only between them.
+        while (-not $mutexHeld) {
+            try { $mutexHeld = $mutex.WaitOne(500) } catch [Threading.AbandonedMutexException] { $mutexHeld = $true }
+        }
+
+        & $MutexBody
+    } finally {
+        if ($mutexHeld) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+}
+
 # Run a native command attached to the console, so interactive prompts and
 # colors work. Callers read $script:NwExitCode after -AllowFailure.
 function Invoke-NwNative {

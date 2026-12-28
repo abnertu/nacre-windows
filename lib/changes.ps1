@@ -64,7 +64,7 @@ function Save-NwPackageChanges {
     $changes = Compare-NwPackageVersions -Before $Before -After $after -States $states
     if ($changes.Count -eq 0) { return }
     $path = Join-Path (Join-Path (Get-NwStateRoot) 'changes') ($Started.ToString('yyyyMMddTHHmmssfff', [Globalization.CultureInfo]::InvariantCulture) + '.json')
-    Write-NwJson $path @{ Started = $Started.ToString('o'); Packages = $changes }
+    Write-NwRecord $path @{ Started = $Started.ToString('o'); Packages = $changes }
 }
 
 # Print the changes of the newest recorded run, or of each run since a time.

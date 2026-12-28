@@ -305,8 +305,13 @@ function Invoke-NwBuild {
             }
 
             Write-NwJson (Join-Path $temporary 'receipt.json') $receipt
-            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
-            Move-Item -LiteralPath $temporary -Destination $path
+
+            # A plan can build the same artifact as a running switch. The first one wins.
+            Invoke-NwLocked -MutexKind 'builds' -MutexPath $builds -MutexBody {
+                if (Test-Path -LiteralPath (Join-Path $path 'receipt.json')) { return }
+                if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+                Move-Item -LiteralPath $temporary -Destination $path
+            }
         } finally {
             if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force }
         }

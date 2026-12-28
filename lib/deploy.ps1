@@ -186,13 +186,18 @@ function Assert-NwSwitchPreflight {
 
 function Invoke-NwSwitch {
     param([string]$CoreRoot, [string]$MachineRoot, [switch]$Update, [switch]$Yes)
-    $build = Invoke-NwBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
-    Write-Host "Artifact $($build.Id): $($build.Path)"
-    Invoke-NwConvergence -Build $build -Revision (Get-NwRevision $MachineRoot) -Update:$Update -Yes:$Yes
+
+    # The build is under the lock too, because an uninstall deletes artifacts.
+    Invoke-NwLocked -MutexKind 'state' -MutexPath (Get-NwStateRoot) -MutexBody {
+        $build = Invoke-NwBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
+        Write-Host "Artifact $($build.Id): $($build.Path)"
+        Invoke-NwConvergence -Build $build -Revision (Get-NwRevision $MachineRoot) -Update:$Update -Yes:$Yes
+    }
 }
 
 # Apply an artifact, from a build or from an earlier generation. $Revision is
-# the revision of the machine repository that gave the artifact.
+# the revision of the machine repository that gave the artifact. The caller holds
+# the state lock.
 function Invoke-NwConvergence {
     param($Build, [string]$Revision, [switch]$Update, [switch]$Yes)
     $moduleState = Get-NwModuleState $build
@@ -206,17 +211,8 @@ function Invoke-NwConvergence {
     # Local users can run multiple switches against one redirected path.
     # Hold the mutex through deployment so only one switch owns staging.
     $documents = $moduleState.Documents.TrimEnd('\')
-    $key = Get-NwTextSha256 $documents.ToUpperInvariant()
-    $mutex = New-Object Threading.Mutex($false, "Global\nacre-windows-modules-$key")
-    $locked = $false
 
-    try {
-        try {
-            $locked = $mutex.WaitOne()
-        } catch [Threading.AbandonedMutexException] {
-            $locked = $true
-        }
-
+    Invoke-NwLocked -MutexKind 'modules' -MutexPath $documents -MutexBody {
         $moduleState = Get-NwModuleState $build
         Assert-NwSwitchPreflight -Build $build -ModuleState $moduleState
 
@@ -225,9 +221,6 @@ function Invoke-NwConvergence {
         }
 
         Invoke-NwDeployment -Build $build -ModuleState $moduleState -Revision $revision -Update:$Update -Yes:$Yes
-    } finally {
-        if ($locked) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
     }
 }
 
@@ -236,7 +229,7 @@ function Invoke-NwDeployment {
     $state = Get-NwStateRoot
     $pending = Join-Path $state 'pending.json'
     # Record the intent before a mutation; clear it after success.
-    Write-NwJson $pending @{ Id = $build.Id; Started = (Get-Date).ToUniversalTime().ToString('o') }
+    Write-NwRecord $pending @{ Id = $build.Id; Started = (Get-Date).ToUniversalTime().ToString('o') }
 
     Set-NwConfigHome $build.Config
 
@@ -269,7 +262,7 @@ function Invoke-NwDeployment {
 
     $switched = (Get-Date).ToUniversalTime().ToString('o')
     Add-NwGeneration -Id $build.Id -Revision $Revision -Switched $switched
-    Write-NwJson (Join-Path $state 'current.json') @{ Id = $build.Id; Path = $build.Path; Revision = $Revision; Switched = $switched }
+    Write-NwRecord (Join-Path $state 'current.json') @{ Id = $build.Id; Path = $build.Path; Revision = $Revision; Switched = $switched }
 
     Remove-Item -LiteralPath $pending -Force
     Write-Host "Switched to $($build.Id)."

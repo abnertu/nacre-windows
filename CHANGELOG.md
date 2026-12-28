@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+The machine wrapper `nacre.ps1` stays the same.
+
+### Changed
+
+- **Breaking:** a command stops at `-Yes`, `-Rev` or `-Version` when it does not use that option. It ignored them. `plan` still accepts `-Yes`, for the wrappers before 0.2.0.
+- The operation guide says what an upgrade of PowerShell from inside `pwsh` does, from a trial on Windows Server 2025.
+
+### Fixed
+
+- `switch`, `upgrade system`, `rollback` and `uninstall -Yes` wait for a run that already works on the host. Without a managed module, two runs could take the same generation number. `uninstall` could delete the files of a running switch.
+- A crash during a write no longer leaves an incomplete record of a switch, a generation or a package change.
+
 ## [0.3.0] - 2026-12-28
 
 The machine wrapper `nacre.ps1` stays the same.

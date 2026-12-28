@@ -63,7 +63,8 @@ function New-TestRoot {
     # Each file in the directory NW_FAKE_WINGET_FAIL makes one query fail.
     # 'winget configure' copies its document to log.txt.configure, and then
     # NW_FAKE_WINGET_EXPORT_AFTER replaces the export, and
-    # NW_FAKE_WINGET_INSTALLED_AFTER replaces NW_FAKE_WINGET_INSTALLED.
+    # NW_FAKE_WINGET_INSTALLED_AFTER replaces NW_FAKE_WINGET_INSTALLED, and
+    # 'winget list' fails for the package NW_FAKE_WINGET_BROKEN_AFTER.
     $winget = @(
         '@echo off'
         'if not "%1"=="--version" goto run'
@@ -75,6 +76,7 @@ function New-TestRoot {
         'if defined NW_FAKE_WINGET_FAIL for %%f in ("%NW_FAKE_WINGET_FAIL%\*") do (del "%%f" & exit /b -1978335231)'
         'if not "%1"=="list" goto export'
         'if defined NW_FAKE_WINGET_INSTALLED_AFTER if exist "%NW_FAKE_LOG%.configure" set "NW_FAKE_WINGET_INSTALLED=%NW_FAKE_WINGET_INSTALLED_AFTER%"'
+        'if defined NW_FAKE_WINGET_BROKEN_AFTER if exist "%NW_FAKE_LOG%.configure" if "%3"=="%NW_FAKE_WINGET_BROKEN_AFTER%" exit /b -1978335231'
         'echo ;%NW_FAKE_WINGET_INSTALLED%; | findstr /i /c:";%3;" >nul && exit /b 0'
         'exit /b -1978335212'
         ':export'
@@ -93,9 +95,12 @@ function New-TestRoot {
         'exit /b 0'
     )
 
+    # chezmoi waits while the file 'hold' of the test root exists.
     $chezmoi = @(
         '@echo off'
         'echo chezmoi %*>>"%NW_FAKE_LOG%"'
+        ':wait'
+        'if exist "%~dp0..\hold" (ping -n 2 127.0.0.1 >nul & goto wait)'
         'if defined NW_FAKE_CHEZMOI_EXIT exit /b %NW_FAKE_CHEZMOI_EXIT%'
         'exit /b 0'
     )
@@ -180,6 +185,50 @@ function Invoke-Nw {
     param([string]$Root, [string[]]$Arguments, [hashtable]$Environment = @{})
     $script = Join-Path $script:CoreRoot 'nacre-windows.ps1'
     return (Invoke-TestScript -Root $Root -Script $script -Arguments ($Arguments + @('-Machine', (Join-Path $Root 'machine'))) -Environment $Environment)
+}
+
+# Start a command in the background, with its output in <Root>\<Name>.txt.
+function Start-Nw {
+    param([string]$Root, [string]$Name, [string[]]$Arguments, [hashtable]$Environment = @{})
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = "$env:SystemRoot\System32\cmd.exe"
+    $start.Arguments = '/d /s /c ""{0}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{1}" {2} -Machine "{3}" > "{4}" 2>&1"' -f $script:Shell, (Join-Path $script:CoreRoot 'nacre-windows.ps1'), ($Arguments -join ' '), (Join-Path $Root 'machine'), (Join-Path $Root "$Name.txt")
+    $start.UseShellExecute = $false
+    $start.EnvironmentVariables['NACRE_WINDOWS_STATE'] = Join-Path $Root 'state'
+    $start.EnvironmentVariables['NACRE_WINDOWS_HOME'] = Join-Path $Root 'home'
+    $start.EnvironmentVariables['NW_FAKE_LOG'] = Join-Path $Root 'log.txt'
+    $start.EnvironmentVariables['Path'] = (Join-Path $Root 'bin') + ';' + $env:Path
+    foreach ($key in $Environment.Keys) { $start.EnvironmentVariables[$key] = $Environment[$key] }
+
+    return [Diagnostics.Process]::Start($start)
+}
+
+# End the runs of Start-Nw. A run that does not end is a failure, not a hang.
+function Wait-Nw {
+    param([Diagnostics.Process[]]$Runs)
+    $late = @($Runs | Where-Object { -not $_.WaitForExit(120000) })
+    foreach ($run in $late) { & "$env:SystemRoot\System32\taskkill.exe" /t /f /pid $run.Id | Out-Null }
+    if ($late.Count -gt 0) { throw "$($late.Count) of $($Runs.Count) runs did not end within 120 s." }
+}
+
+# Wait until a file that another process writes has a text.
+function Wait-TestText {
+    param([string]$Path, [string]$Pattern)
+
+    for ($try = 0; $try -lt 240; $try++) {
+        $text = ''
+        if (Test-Path -LiteralPath $Path) { try { $text = Read-NwTestShared $Path } catch [IO.IOException] { $text = '' } }
+        if ($text -match $Pattern) { return }
+        Start-Sleep -Milliseconds 250
+    }
+
+    throw "'$Path' has no /$Pattern/ after 60 s. It has:`n$text"
+}
+
+function Read-NwTestShared {
+    param([string]$Path)
+    $reader = New-Object IO.StreamReader([IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite'))
+    try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
 function Assert-Success {
