@@ -61,7 +61,9 @@ function New-TestRoot {
     # NW_FAKE_<COMMAND>_EXIT. 'winget export' writes NW_FAKE_WINGET_EXPORT, or
     # an export without packages. 'winget upgrade' prints NW_FAKE_WINGET_UPGRADES.
     # Each file in the directory NW_FAKE_WINGET_FAIL makes one query fail.
-    # 'winget configure' copies its document to log.txt.configure.
+    # 'winget configure' copies its document to log.txt.configure, and then
+    # NW_FAKE_WINGET_EXPORT_AFTER replaces the export, and
+    # NW_FAKE_WINGET_INSTALLED_AFTER replaces NW_FAKE_WINGET_INSTALLED.
     $winget = @(
         '@echo off'
         'if not "%1"=="--version" goto run'
@@ -72,6 +74,7 @@ function New-TestRoot {
         'if "%1"=="configure" goto configure'
         'if defined NW_FAKE_WINGET_FAIL for %%f in ("%NW_FAKE_WINGET_FAIL%\*") do (del "%%f" & exit /b -1978335231)'
         'if not "%1"=="list" goto export'
+        'if defined NW_FAKE_WINGET_INSTALLED_AFTER if exist "%NW_FAKE_LOG%.configure" set "NW_FAKE_WINGET_INSTALLED=%NW_FAKE_WINGET_INSTALLED_AFTER%"'
         'echo ;%NW_FAKE_WINGET_INSTALLED%; | findstr /i /c:";%3;" >nul && exit /b 0'
         'exit /b -1978335212'
         ':export'
@@ -85,6 +88,7 @@ function New-TestRoot {
         'exit /b 0'
         ':configure'
         'copy /y "%~3" "%NW_FAKE_LOG%.configure" >nul'
+        'if defined NW_FAKE_WINGET_EXPORT_AFTER copy /y "%NW_FAKE_WINGET_EXPORT_AFTER%" "%NW_FAKE_WINGET_EXPORT%" >nul'
         'if defined NW_FAKE_WINGET_EXIT exit /b %NW_FAKE_WINGET_EXIT%'
         'exit /b 0'
     )

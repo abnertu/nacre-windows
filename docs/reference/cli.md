@@ -16,6 +16,10 @@ Deployment
   lock [<name>...]       pin sources, tools and modules, by default each enabled one
                          -Rev <ref> pins a source to a commit or a tool to a release tag
                          -Version <version> pins a module to a Gallery version
+  rollback [<n>] [-Yes]  switch to generation n, by default the one before the newest
+                         downgrades no package without Version, removes no file
+  uninstall [-Yes]       stop managing this host; keeps packages and home files
+                         without -Yes, only show what goes and what stays
 
 Inspection
   status                 checkout, core, last switch and pending work
@@ -23,6 +27,8 @@ Inspection
                          exits 1 when a line starts with warn
   packages [-Json]       list declared and unmanaged packages; changes nothing
                          -Json prints the list as one JSON object
+  changes [<time>]       package changes of the last run that made one, or since a time
+  generations            list the completed switches; * marks the newest
 
 Source
   build                  evaluate the machine and print the artifact path
@@ -31,6 +37,7 @@ Source
 
 -Yes accepts the WinGet configuration agreement and applies home files
 without a prompt. In upgrade self, it switches without a question.
+In uninstall, it deletes the state of nacre-windows.
 -OverrideCore runs a local core checkout instead of the pinned core.
 
 The nacre function of the core profile runs the machine's nacre.ps1 from

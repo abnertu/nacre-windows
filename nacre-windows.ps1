@@ -15,6 +15,10 @@
       lock [<name>...]       pin sources, tools and modules, by default each enabled one
                              -Rev <ref> pins a source to a commit or a tool to a release tag
                              -Version <version> pins a module to a Gallery version
+      rollback [<n>] [-Yes]  switch to generation n, by default the one before the newest
+                             downgrades no package without Version, removes no file
+      uninstall [-Yes]       stop managing this host; keeps packages and home files
+                             without -Yes, only show what goes and what stays
 
     Inspection
       status                 checkout, core, last switch and pending work
@@ -22,6 +26,8 @@
                              exits 1 when a line starts with warn
       packages [-Json]       list declared and unmanaged packages; changes nothing
                              -Json prints the list as one JSON object
+      changes [<time>]       package changes of the last run that made one, or since a time
+      generations            list the completed switches; * marks the newest
 
     Source
       build                  evaluate the machine and print the artifact path
@@ -30,6 +36,7 @@
 
     -Yes accepts the WinGet configuration agreement and applies home files
     without a prompt. In upgrade self, it switches without a question.
+    In uninstall, it deletes the state of nacre-windows.
     -OverrideCore runs a local core checkout instead of the pinned core.
 
     The nacre function of the core profile runs the machine's nacre.ps1 from
@@ -65,7 +72,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $coreRoot = $PSScriptRoot
-$commands = @('plan', 'switch', 'upgrade', 'lock', 'status', 'checkhealth', 'packages', 'build', 'version', 'help')
+$commands = @('plan', 'switch', 'upgrade', 'lock', 'status', 'checkhealth', 'packages', 'changes', 'generations', 'rollback', 'uninstall', 'build', 'version', 'help')
 
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
@@ -89,7 +96,7 @@ if ($Command -eq 'upgrade' -and ($Names.Count -ne 1 -or $Names[0] -ne 'system'))
     throw "Usage: upgrade system. The machine wrapper runs upgrade self."
 }
 
-if ($Names.Count -gt 0 -and $Command -notin @('lock', 'upgrade')) {
+if ($Names.Count -gt 0 -and $Command -notin @('lock', 'upgrade', 'rollback', 'changes')) {
     throw "'$Command' takes no names: $($Names -join ' ')."
 }
 
@@ -104,6 +111,10 @@ switch ($Command) {
     'status' { Invoke-NwStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }
     'checkhealth' { if (Invoke-NwCheckhealth -CoreRoot $coreRoot -MachineRoot $machineRoot) { exit 1 } }
     'packages' { Invoke-NwPackages -CoreRoot $coreRoot -MachineRoot $machineRoot -Json:$Json }
+    'changes' { Invoke-NwChanges -Names $Names }
+    'uninstall' { Invoke-NwUninstall -Yes:$Yes }
+    'generations' { Invoke-NwGenerations }
+    'rollback' { Invoke-NwRollback -Names $Names -Yes:$Yes }
     'lock' {
         $config = Resolve-NwConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
 

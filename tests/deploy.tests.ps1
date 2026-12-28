@@ -178,7 +178,8 @@ Test 'the machine wrapper runs the core from -OverrideCore and forwards argument
 }
 
 # Run a command in this process as for the real home, with a fake Herdr and a
-# fake User PATH. $Store holds Path, Writes and Alternate.
+# fake User PATH. $Store holds Path, Writes, Alternate and, for
+# another XDG_CONFIG_HOME, ConfigHome.
 function Invoke-TestRealHome {
     param([string]$Root, [hashtable]$Store, [string]$Command)
 
@@ -188,7 +189,11 @@ function Invoke-TestRealHome {
 
     function Get-NwHomeRoot { return (Join-Path $Root 'home') }
 
-    function Get-NwConfigHomeState { return @{ State = 'current'; Desired = (Join-Path $Root 'home\.config') } }
+    function Get-NwConfigHomeState {
+        $desired = Join-Path $Root 'home\.config'
+        if ($Store['ConfigHome']) { return @{ State = 'different'; Desired = $desired; Effective = $Store['ConfigHome'] } }
+        return @{ State = 'current'; Desired = $desired }
+    }
 
     # checkhealth would report the variables of the live host too.
     function Get-NwEnvironmentIssues { return , @() }
@@ -282,6 +287,14 @@ Test 'switch adds the User PATH entry one time and links the Herdr plugin' {
     Assert-NoMatch $health 'is not on the User PATH|Herdr has no plugin' 'after a switch'
     Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
     Assert-True ($store.Writes -eq 1) 'The second switch changed the User PATH.'
+}
+
+Test 'switch changes nothing when XDG_CONFIG_HOME has another value' {
+    $root = New-TestHerdrMachine
+    $store = @{ Path = ''; Writes = 0; Alternate = $false; ConfigHome = 'C:\Other' }
+    Assert-Throws { Invoke-TestRealHome -Root $root -Store $store -Command 'switch' } "changed nothing[\s\S]*XDG_CONFIG_HOME is 'C:\\Other'"
+    Assert-True (-not (Test-Path (Join-Path $root 'state\pending.json'))) 'A refused switch left the pending marker.'
+    Assert-NoMatch (Read-TestText (Join-Path $root 'log.txt')) 'configure|apply'
 }
 
 Test 'switch finds its User PATH entry in each form that Windows accepts' {

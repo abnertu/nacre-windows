@@ -32,11 +32,14 @@ function Invoke-NwStatus {
     $switched = 'unknown'
     $path = Join-Path $state 'current.json'
 
-    if (Test-Path -LiteralPath $path) {
-        $current = Read-NwJson $path
+    $current = $null
+    if (Test-Path -LiteralPath $path) { $current = Read-NwRecord -Path $path -Keys 'Id', 'Switched' }
+
+    if ($current) {
         $revision = 'unknown'
         if ($current.ContainsKey('Revision')) { $revision = $current['Revision'] }
-        $switched = "$(Format-NwTime $current['Switched']) from $revision"
+        $generation = (Get-NwGenerations)[-1].Number
+        $switched = "$(Format-NwTime $current['Switched']) from $revision, generation $generation"
     }
 
     $pending = 'none'

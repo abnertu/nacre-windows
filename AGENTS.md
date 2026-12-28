@@ -116,7 +116,7 @@
 - Pin the programs of the format and lint scripts in `scripts/tools.psd1`.
 - Keep each `.ps1` and `.psd1` file ASCII with LF line endings. Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page.
 - Hash JSON from `ConvertTo-NwJson` only. `ConvertTo-Json` output differs between 5.1 and 7, so artifact identifiers would differ.
-- Keep the build static. Read host state only in `switch`, `plan`, `status`, `packages` and `checkhealth`.
+- Keep the build static. Read host state only in `switch`, `rollback`, `plan`, `status`, `packages`, `checkhealth`, `changes`, `generations` and `uninstall`.
 - Key each collection by identifier, so that a later layer can withdraw an entry.
 
 ## Ownership and deployment

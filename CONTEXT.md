@@ -28,17 +28,22 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 ## Deployment flow
 
 1. Build the artifact.
-2. Preflight source targets and module paths. Stop before deployment when a target is unsafe.
+2. Preflight source targets, module paths and `XDG_CONFIG_HOME`. Stop before deployment when a target is unsafe or the variable has another value.
 3. Write `pending.json`.
-4. Declare `XDG_CONFIG_HOME`. Stop if it already has another value.
-5. Query WinGet, and configure only the packages that differ. When a query fails twice, configure every package.
+4. Declare `XDG_CONFIG_HOME`.
+5. Query WinGet, and configure only the packages that differ. When a query fails twice, configure every package. Record each version that changed in `changes\<time>.json`.
 6. Add `~/.local/bin` to the User PATH. Add new persistent PATH entries to the process.
 7. Remove stale module staging directories. Install missing module versions.
 8. Make the Development junctions. Then apply the chezmoi source.
 9. Link the Herdr plugins. Keep a disabled plugin disabled.
-10. Write `current.json` and remove `pending.json`.
+10. Write the generation and `current.json`. Remove `pending.json`.
 
 A failure leaves `pending.json` in place, and `checkhealth` reports it. The stages share no rollback transaction.
+
+`generations\<n>.json` holds the artifact identifier, the revision and the time of a completed switch.
+A switch to the artifact of the newest generation adds none.
+`rollback` checks the artifact of a generation against its receipt, and starts at step 2 with it. The present core applies it.
+A change of the receipt format needs a new schema version, because an older artifact would otherwise be read wrongly.
 
 The policy preflight checks each installed edition that has a pinned module.
 After the PATH refresh, `switch` checks again. It sets `CurrentUser` to `RemoteSigned` where the local policy is `Restricted`, then installs modules.

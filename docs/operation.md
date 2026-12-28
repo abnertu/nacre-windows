@@ -49,6 +49,37 @@ An outdated package is no problem, because only `upgrade system` acts on it. `pa
 
 WinGet does not list each program and cannot read each version. An unknown version shows as `unknown`.
 
+## Return to an earlier state
+
+Each completed switch to another artifact is a generation. `generations` lists them.
+`rollback` applies the artifact of an earlier generation again, and that becomes the newest generation:
+
+- It installs missing packages and corrects pinned versions. It downgrades no other package, because WinGet keeps no earlier version.
+- It keeps each home file, tool and source directory that the earlier generation does not declare, and names it.
+- It stops before the first change when a file of the artifact changed.
+- With the number of the newest generation, it applies that artifact again after a failed switch.
+
+The machine repository does not change. The next `switch` applies the present declaration again.
+To keep the earlier state, also revert the commit in the machine repository.
+
+`changes` shows what the last package run installed, upgraded or removed. `changes 2026-01-31` shows each run since that time.
+It knows only the runs of `switch`, `rollback` and `upgrade system` since version 0.3.0.
+
+## Upgrade PowerShell
+
+An upgrade of `Microsoft.PowerShell` from inside `pwsh` is not tested. Its installer can close the `pwsh` that runs the command.
+When `packages` shows it as `outdated`:
+
+1. Close each `pwsh` window.
+2. Open Windows PowerShell.
+3. Go to the machine directory.
+4. Run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\nacre.ps1 upgrade system`.
+
+## Stop managing a host
+
+`uninstall` shows what it deletes and what stays. `uninstall -Yes` then deletes the state of nacre-windows, with each generation.
+Each program and each configuration still works. The output gives the way to remove each kind of item that stays.
+
 ## Upgrade the core
 
 `upgrade self` reads the channel from `Core.Ref` in `nacre-windows.lock.json`.
@@ -94,7 +125,10 @@ A failed switch leaves `pending.json` in place. The next complete switch removes
 ## Differences from nacre
 
 - `switch` installs missing packages. In nacre, only `upgrade system` installs packages.
-- WinGet has no transaction log and no pinned archive. So `changes`, `generations`, `rollback` and `uninstall` do not exist here.
+- `rollback` does not downgrade packages without a declared `Version`, and removes no home file.
+- `changes` compares the installed packages before and after WinGet DSC, because WinGet has no transaction log.
+- `uninstall` without `-Yes` only shows its result.
+- `forget` does not exist. It removes one item from the receipt of nacre, and nacre-windows keeps no such receipt for each item.
 - `lock` pins sources, tools and modules. In nacre, the flake lock pins them.
 
 ## Limits

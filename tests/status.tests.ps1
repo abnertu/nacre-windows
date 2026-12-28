@@ -19,7 +19,7 @@ Test 'status reports the checkout, the core, the last switch and pending work' {
     Set-TestFile (Join-Path $root 'state\pending.json') '{ "Id": "x", "Started": "2026-01-02T03:04:05.0000000Z" }'
     $after = Invoke-Nw -Root $root -Arguments @('status')
     Assert-Match $after.Output "(?m)^Checkout +\S.*machine \($revision\)"
-    Assert-Match $after.Output "(?m)^Last switch +\d{4}-\d\d-\d\d \d\d:\d\d from $revision"
+    Assert-Match $after.Output "(?m)^Last switch +\d{4}-\d\d-\d\d \d\d:\d\d from $revision, generation 1"
     Assert-Match $after.Output '(?m)^Pending +a switch that started at 2026-01-0'
 }
 

@@ -175,6 +175,8 @@ function Invoke-NwPlan {
 function Assert-NwSwitchPreflight {
     param($Build, $ModuleState)
     $issues = (Get-NwSourceIssues $Build) + $ModuleState.Blocking
+    $configHome = Get-NwConfigHomeState $Build.Config
+    if ($configHome.State -eq 'different') { $issues += "XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'. Change ConfigHome or the variable." }
     $issues += @(Get-NwModulePolicyChanges $Build | Where-Object { $_.Blocking } | ForEach-Object { $_.Message })
 
     if ($issues.Count -gt 0) {
@@ -186,9 +188,15 @@ function Invoke-NwSwitch {
     param([string]$CoreRoot, [string]$MachineRoot, [switch]$Update, [switch]$Yes)
     $build = Invoke-NwBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
     Write-Host "Artifact $($build.Id): $($build.Path)"
+    Invoke-NwConvergence -Build $build -Revision (Get-NwRevision $MachineRoot) -Update:$Update -Yes:$Yes
+}
+
+# Apply an artifact, from a build or from an earlier generation. $Revision is
+# the revision of the machine repository that gave the artifact.
+function Invoke-NwConvergence {
+    param($Build, [string]$Revision, [switch]$Update, [switch]$Yes)
     $moduleState = Get-NwModuleState $build
     Assert-NwSwitchPreflight -Build $build -ModuleState $moduleState
-    $revision = Get-NwRevision $MachineRoot
 
     if (-not $moduleState.Documents) {
         Invoke-NwDeployment -Build $build -ModuleState $moduleState -Revision $revision -Update:$Update -Yes:$Yes
@@ -259,12 +267,9 @@ function Invoke-NwDeployment {
     Invoke-NwNative -Command 'chezmoi' -Arguments $apply
     Set-NwHerdrPlugins $Build
 
-    Write-NwJson (Join-Path $state 'current.json') @{
-        Id       = $build.Id
-        Path     = $build.Path
-        Revision = $Revision
-        Switched = (Get-Date).ToUniversalTime().ToString('o')
-    }
+    $switched = (Get-Date).ToUniversalTime().ToString('o')
+    Add-NwGeneration -Id $build.Id -Revision $Revision -Switched $switched
+    Write-NwJson (Join-Path $state 'current.json') @{ Id = $build.Id; Path = $build.Path; Revision = $Revision; Switched = $switched }
 
     Remove-Item -LiteralPath $pending -Force
     Write-Host "Switched to $($build.Id)."

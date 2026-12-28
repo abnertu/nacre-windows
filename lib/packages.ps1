@@ -198,6 +198,8 @@ function Get-NwPackageDrift {
 }
 
 # Return the document to configure, or nothing when no package needs a change.
+# Packages has the ones that differ, and Before the installed ones. Both are
+# empty when WinGet does not answer.
 # WinGet DSC needs about 9 s for each package, also for a current one, so give
 # it only the packages that differ. Without an answer from WinGet, give it all.
 function Get-NwPackageDocument {
@@ -209,19 +211,17 @@ function Get-NwPackageDocument {
 
     if ($state.Failure) {
         Write-Warning "WinGet query failed: $($state.Failure) Checking each declared package with WinGet DSC."
-        return $document
+        return @{ Path = $document; Packages = @(); Before = $null }
     }
 
     $changed = @($state.Packages | Where-Object { $_.State -ne 'installed' })
     if ($changed.Count -eq 0) { return }
     $actions = @{ missing = 'install'; outdated = 'upgrade'; different = 'change' }
     $names = @{}
-    $known = @{}
+    $known = $state.Known
 
-    # Only the list below shows the version of an outdated package.
-    if (@($changed | Where-Object { $_.State -eq 'outdated' }).Count -gt 0) {
-        try { $known = Invoke-NwWinGetQuery { Get-NwWinGetExport -IncludeVersions } } catch { Write-Verbose "No versions: $_" }
-    }
+    # For the list below and the record of the changes.
+    if ($known.Count -eq 0) { try { $known = Invoke-NwWinGetQuery { Get-NwWinGetExport -IncludeVersions } } catch { Write-Verbose "No versions: $_" } }
 
     Write-Host "$($changed.Count) of $($state.Packages.Count) packages need a change:"
 
@@ -238,7 +238,7 @@ function Get-NwPackageDocument {
     Write-Host 'An installer can ask for elevation in a window behind this one. The run waits for your answer.'
     $document = Join-Path (Get-NwStateRoot) 'packages.winget'
     Write-NwText $document (New-NwWinGetDocument -Config $Build.Config -UseLatest:$Update -Names $names)
-    return $document
+    return @{ Path = $document; Packages = $changed; Before = (Join-NwPackageVersions -Present $state.Present -Known $known) }
 }
 
 # Converge the packages with WinGet DSC. $script:NwExitCode tells
@@ -258,10 +258,18 @@ function Invoke-NwPackageStage {
     }
 
     # The list above replaces the details that WinGet prints for each unit.
-    $arguments = @('configure', '-f', $document, '--suppress-initial-details')
+    $started = (Get-Date).ToUniversalTime()
+    $arguments = @('configure', '-f', $document.Path, '--suppress-initial-details')
     if ($Yes) { $arguments += '--accept-configuration-agreements' }
     Invoke-NwNative -Command 'winget' -Arguments $arguments -AllowFailure
     if ($script:NwExitCode -eq $script:NwWinGetAgreementDeclined) { return }
+
+    # A failed run can have changed some packages.
+    if ($document.Before) {
+        try { Save-NwPackageChanges -Started $started -Packages $document.Packages -Before $document.Before } catch { Write-Warning "nacre changes will not show this run: $($_.Exception.Message)" }
+    } else {
+        Write-Warning 'nacre changes will not show this run, because WinGet did not list the packages.'
+    }
 
     if ($script:NwExitCode -ne 0) {
         # WinGet documents its errors in hexadecimal, and only its logs hold the cause.
