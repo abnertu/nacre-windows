@@ -38,6 +38,7 @@ Source
 -Yes accepts the WinGet configuration agreement and applies home files
 without a prompt. In upgrade self, it switches without a question.
 In uninstall, it deletes the state of nacre-windows.
+A command stops at an option that it does not use.
 -OverrideCore runs a local core checkout instead of the pinned core.
 
 The nacre function of the core profile runs the machine's nacre.ps1 from

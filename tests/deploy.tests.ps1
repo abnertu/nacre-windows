@@ -113,6 +113,22 @@ Test 'a WinGet query that fails runs again, then every package is configured' {
     Assert-Match (Read-TestText (Join-Path $root 'log.txt.configure')) "id: 'Git\.Git'\s+source: 'winget'\s+useLatest: true"
 }
 
+Test 'a command refuses an option that it does not use' {
+    $root = New-TestMachine -WithoutRoleModules
+
+    $cases = @(
+        @{ Arguments = @('build', '-Yes'); Error = "'build' takes no -Yes" }
+        @{ Arguments = @('switch', '-Yes', '-Rev', 'x'); Error = "'switch' takes no -Rev" }
+        @{ Arguments = @('upgrade', 'system', '-Version', '1.0'); Error = "'upgrade' takes no -Version" }
+        @{ Arguments = @('status', '-Json'); Error = "'status' takes no -Json" }
+    )
+
+    foreach ($case in $cases) { Assert-Failure (Invoke-Nw -Root $root -Arguments $case.Arguments) $case.Error }
+    Assert-True (-not (Get-ChildItem (Join-Path $root 'state'))) 'A refused command wrote to the state directory.'
+    # A machine wrapper before 0.2.0 passes it.
+    Assert-Success (Invoke-Nw -Root $root -Arguments @('plan', '-Yes'))
+}
+
 Test 'a declined WinGet agreement applies nothing and exits cleanly' {
     $root = New-TestMachine -WithoutRoleModules
     $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '-1978286069' }

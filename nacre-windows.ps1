@@ -37,6 +37,7 @@
     -Yes accepts the WinGet configuration agreement and applies home files
     without a prompt. In upgrade self, it switches without a question.
     In uninstall, it deletes the state of nacre-windows.
+    A command stops at an option that it does not use.
     -OverrideCore runs a local core checkout instead of the pinned core.
 
     The nacre function of the core profile runs the machine's nacre.ps1 from
@@ -78,7 +79,22 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter
 
 if ($Command -eq 'doctor') { throw "'doctor' was renamed to 'checkhealth'." }
 if ($commands -notcontains $Command) { throw "Unknown command '$Command'. Commands: $($commands -join ', ')." }
-if ($Json -and $Command -ne 'packages') { throw 'Usage: -Json applies only to packages.' }
+
+# An option that a command ignores would hide a mistake. plan takes -Yes without
+# an effect, because the machine wrappers before 0.2.0 pass it in upgrade self.
+$optionCommands = [ordered]@{
+    Yes     = @('switch', 'upgrade', 'rollback', 'uninstall', 'plan')
+    Json    = @('packages')
+    Rev     = @('lock')
+    Version = @('lock')
+}
+
+foreach ($option in $optionCommands.Keys) {
+    if ($PSBoundParameters[$option] -and $optionCommands[$option] -notcontains $Command) {
+        $users = @($optionCommands[$option] | Where-Object { $_ -ne 'plan' }) -join ', '
+        throw "Usage: '$Command' takes no -$option. It applies only to $users."
+    }
+}
 
 if ($Command -eq 'help') {
     Write-Output (Get-NwHelpText $PSCommandPath)
