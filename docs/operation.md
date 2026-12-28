@@ -67,13 +67,15 @@ It knows only the runs of `switch`, `rollback` and `upgrade system` since versio
 
 ## Upgrade PowerShell
 
-An upgrade of `Microsoft.PowerShell` from inside `pwsh` is not tested. Its installer can close the `pwsh` that runs the command.
-When `packages` shows it as `outdated`:
+WinGet offers `Microsoft.PowerShell` as an MSIX package. `upgrade system` can upgrade that package from inside its own `pwsh`:
 
-1. Close each `pwsh` window.
-2. Open Windows PowerShell.
-3. Go to the machine directory.
-4. Run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\nacre.ps1 upgrade system`.
+- The running `pwsh` stays open and keeps the old version.
+- The next `pwsh` that you start has the new version.
+- Until then, `packages` can still show the old version.
+- `changes` never shows this upgrade, because WinGet lists the old version at the end of the run.
+
+With a copy from the MSI installer, `winget upgrade` stops with exit code -1978335189, because the install technology differs.
+Withdraw the package in `machine.psd1`, or uninstall the MSI copy first.
 
 ## Stop managing a host
 
@@ -118,6 +120,7 @@ Each task has one owner:
 | `winget configure` failed | Run `winget --info`. Read the newest files in its `Logs` directory. Then run `switch` again. |
 | `checkhealth` reports an interrupted switch | Fix the reported cause. Then run `switch` again. |
 | The WinGet agreement was declined | Run `switch` again and accept it, or add `-Yes`. Nothing changed. |
+| A command says that another nacre-windows run uses a path | It continues when that run ends. Look for an installer that waits for an answer. |
 | A setting was renamed | Use the name in the error message. |
 
 A failed switch leaves `pending.json` in place. The next complete switch removes it.
