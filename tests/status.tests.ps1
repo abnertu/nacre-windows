@@ -23,6 +23,13 @@ Test 'status reports the checkout, the core, the last switch and pending work' {
     Assert-Match $after.Output '(?m)^Pending +a switch that started at 2026-01-0'
 }
 
+Test 'status works without Git on PATH' {
+    $root = New-TestMachine -WithoutRoleModules
+    $result = Invoke-Nw -Root $root -Arguments @('status') -Environment @{ Path = [Environment]::SystemDirectory }
+    Assert-Success $result
+    Assert-Match $result.Output '(?m)^Core +\S+ \(unknown\)'
+}
+
 Test 'packages lists the owner, the state and the version of each package' {
     $settings = "    Packages = @{ 'Fixture.Own' = `$true; 'Fixture.Gone' = `$true; 'Fixture.Odd' = `$true; 'Fixture.Pinned' = @{ Enable = `$true; Version = '2.0' }; 'Starship.Starship' = `$false }"
     $root = New-TestMachine -WithoutRoleModules -Settings $settings

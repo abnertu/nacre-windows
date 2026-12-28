@@ -106,6 +106,11 @@ Test 'a WinGet query that fails runs again, then every package is configured' {
     Assert-Match (Get-TestConfiguredIds $root) 'Fixture\.Missing .*Git\.Git'
     Assert-Match $result.Log 'winget configure -f \S*\\configuration\.winget'
     Assert-Match $result.Output 'WinGet query failed'
+
+    # Only the update document upgrades a package.
+    foreach ($name in '1', '2') { Set-TestFile (Join-Path $fail $name) 'x' }
+    Assert-Success (Invoke-Nw -Root $root -Arguments @('upgrade', 'system') -Environment $environment)
+    Assert-Match (Read-TestText (Join-Path $root 'log.txt.configure')) "id: 'Git\.Git'\s+source: 'winget'\s+useLatest: true"
 }
 
 Test 'a declined WinGet agreement applies nothing and exits cleanly' {
