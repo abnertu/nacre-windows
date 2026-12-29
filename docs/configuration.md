@@ -92,7 +92,7 @@ The `minimal` role supplies a workflow for parallel coding agents in separate Gi
 - [Herdr](https://herdr.dev/) and Python, from WinGet.
 - [Process Compose](https://github.com/F1bonacc1/process-compose), as a tool.
 - [herdr-compose](https://github.com/abnertu/herdr-compose), as a source: the `pcw` command and a Herdr plugin.
-- `~/.config/herdr/config.toml`, a core file. Its prefix is `alt` and the backtick key.
+- `~/.config/herdr/config.toml`, a core file. Its prefix is `ctrl+space`. Press the prefix and then `space` to see all keys.
 
 The `pcw` command needs the default `Target` of `Sources.HerdrCompose`.
 

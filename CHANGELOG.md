@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The Herdr prefix is `ctrl+space`, and the keys follow orbit.nvim. `q` closes a pane, `shift+q` detaches, `n` opens a tab, and `tab` selects the next tab. Press the prefix and then `space` to see all keys.
+
 ## [0.4.0] - 2026-12-28
 
 The machine wrapper `nacre.ps1` stays the same.

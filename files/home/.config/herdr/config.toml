@@ -1,5 +1,6 @@
 # Herdr configuration of nacre-windows. nacre holds the same settings in
-# files/home/.config/herdr/config.toml; keep the two equal, except the theme.
+# files/home/.config/herdr/config.toml; keep the two equal, except the theme and
+# the keys.command entries, which need a POSIX shell.
 onboarding = false
 
 [theme]
@@ -12,11 +13,43 @@ name = "catppuccin"
 panel_bg = "reset"
 
 [keys]
-# Only these two keys work without the prefix, so only they can hide a key of
-# Neovim. Do not use alt with a letter: many terminals send Esc and a letter as
-# the same bytes, and leaving insert mode would then start a Herdr command.
-prefix = "alt+backtick"
+# The keys follow orbit.nvim. An input method can take a plain letter after the
+# prefix, so the frequent actions also accept the letter with ctrl held.
+# Do not use alt with a letter as a key without the prefix: many terminals send
+# Esc and a letter as the same bytes, and leaving insert mode would then start a
+# Herdr command.
+prefix = "ctrl+space"
 remote_image_paste = "ctrl+alt+v"
+
+# Space shows the keys, as the leader key does in orbit.nvim.
+help = ["prefix+?", "prefix+space"]
+
+next_tab = "prefix+tab"
+previous_tab = "prefix+shift+tab"
+cycle_pane_next = ""
+cycle_pane_previous = ""
+new_tab = ["prefix+n", "prefix+ctrl+n", "prefix+c"]
+
+next_agent = ["prefix+a", "prefix+ctrl+a"]
+previous_agent = "prefix+shift+a"
+open_notification_target = ["prefix+o", "prefix+ctrl+o"]
+workspace_picker = ["prefix+w", "prefix+ctrl+w"]
+goto = ["prefix+g", "prefix+ctrl+g"]
+
+focus_pane_left = ["prefix+h", "prefix+ctrl+h"]
+focus_pane_down = ["prefix+j", "prefix+ctrl+j"]
+focus_pane_up = ["prefix+k", "prefix+ctrl+k"]
+focus_pane_right = ["prefix+l", "prefix+ctrl+l"]
+last_pane = "prefix+;"
+split_vertical = ["prefix+v", "prefix+ctrl+v"]
+zoom = ["prefix+z", "prefix+ctrl+z"]
+edit_scrollback = ["prefix+e", "prefix+ctrl+e"]
+
+# Not x and d: in orbit.nvim, <leader>xx opens the diagnostics and <leader>d
+# starts a debug key. Here they would close two panes, or detach and type the
+# next key into the outer shell.
+close_pane = ["prefix+q", "prefix+ctrl+q"]
+detach = "prefix+shift+q"
 
 [ui.sidebar.agents.rows_by_agent]
 # The default rows of Herdr, plus the pane token "rc". A reporter outside nacre-windows
