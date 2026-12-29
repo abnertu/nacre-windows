@@ -17,3 +17,8 @@ panel_bg = "reset"
 # the same bytes, and leaving insert mode would then start a Herdr command.
 prefix = "alt+backtick"
 remote_image_paste = "ctrl+alt+v"
+
+[ui.sidebar.agents.rows_by_agent]
+# The default rows of Herdr, plus the pane token "rc". A reporter outside nacre-windows
+# sets it while Remote Control is on. Herdr omits a token without a report.
+claude = [["state_icon", "machine", "workspace", "tab"], ["agent", "$rc"]]
