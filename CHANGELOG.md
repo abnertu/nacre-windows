@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+The machine wrapper `nacre.ps1` stays the same.
+
 ### Changed
 
 - The Herdr prefix is `ctrl+space`, and the keys follow orbit.nvim. `q` closes a pane, `shift+q` detaches, `n` opens a tab, and `tab` selects the next tab. Press the prefix and then `space` to see all keys.
@@ -131,7 +135,8 @@ Copy `templates/machine/nacre.ps1` into the machine repository. An old wrapper r
 
 - `lock core`; run `upgrade self`.
 
-[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.4.0...HEAD
+[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.5.0...HEAD
+[0.5.0]: https://github.com/abnertu/nacre-windows/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/abnertu/nacre-windows/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/abnertu/nacre-windows/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/abnertu/nacre-windows/compare/0.1.5...0.2.0
