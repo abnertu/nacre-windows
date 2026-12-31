@@ -1,10 +1,13 @@
 name: Publish Release
 
 on:
-  push:
-    tags:
-      - '[0-9]+.[0-9]+.[0-9]+'
-      - '[0-9]+.[0-9]+.[0-9]+-*'
+  # No releases for now: a tag publishes nothing. Restore these lines to publish on a tag.
+  # push:
+  #   tags:
+  #     - '[0-9]+.[0-9]+.[0-9]+'
+  #     - '[0-9]+.[0-9]+.[0-9]+-*'
+  # Start it on a version tag: gh workflow run publish-release.yml --ref X.Y.Z
+  workflow_dispatch:
 
 permissions:
   contents: write

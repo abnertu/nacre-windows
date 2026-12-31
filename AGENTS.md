@@ -21,7 +21,8 @@
   2. Push the commit to the default branch.
   3. Wait until the branch pipeline of that commit passes. The tag pipeline runs no checks.
   4. Tag that commit with an annotated tag: `git tag -a 1.2.3 -m "Release 1.2.3" <commit>`. Tag a release candidate as `1.2.3-rc.1`.
-  5. Push the tag alone: `git push origin 1.2.3`. The tag pipeline creates the release and publishes any package.
+  5. Push the tag alone: `git push origin 1.2.3`. For now, a tag publishes nothing.
+  6. When the user asks for the release, start `publish-release.yml` by hand on the tag.
 - Push the commit and the tag in separate pushes. Do not use `git push --follow-tags`. One push starts two overlapping pipelines, and a single runner queues the tag pipeline.
 
 ## Tests
@@ -81,7 +82,7 @@
 - Update dispatch references, dependencies, release gates, required check contexts and badges together when renaming CI artifacts.
 - Run the checks in a workflow on `pull_request` and on `push` to branches.
 - In a workflow with a `paths` filter, include each local action and each reusable workflow that the workflow uses. A change to one of them then starts the workflow.
-- Run the release in a separate workflow on `push` of tags that match `[0-9]+.[0-9]+.[0-9]+` and `[0-9]+.[0-9]+.[0-9]+-*`.
+- Run the release in a separate workflow. For now, only `workflow_dispatch` on a version tag starts it. Its tag trigger is a comment in the file.
 - Check out release jobs with `fetch-depth: 0`, so that the ancestry check sees the default branch.
 - Keep release secrets in an environment that allows only the release tags. Protect the tags with a tag ruleset.
 
