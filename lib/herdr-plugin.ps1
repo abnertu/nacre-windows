@@ -52,7 +52,7 @@ function Get-VitraHerdrPluginState {
     return 'missing'
 }
 
-# One line for each plugin that switch would link, for plan and checkhealth.
+# One plan line for each plugin, as @{ Kind; Text }, for plan and checkhealth.
 function Get-VitraHerdrPluginDrift {
     param($Build)
     $plugins = Get-VitraHerdrPlugins $Build
@@ -60,9 +60,14 @@ function Get-VitraHerdrPluginDrift {
     foreach ($name in (Get-VitraSortedKeys $plugins)) {
         try {
             $state = Get-VitraHerdrPluginState -Config $Build.Config -Directory $plugins[$name]
-            if ($state -eq 'missing') { "Herdr has no plugin $name; switch links '$($plugins[$name])'." }
+
+            if ($state -eq 'missing') {
+                @{ Kind = '+'; Text = "Herdr has no plugin $name; switch links '$($plugins[$name])'." }
+            } else {
+                @{ Kind = '='; Text = "Herdr plugin $name" }
+            }
         } catch {
-            "The check of the Herdr plugin $name failed: $($_.Exception.Message)"
+            @{ Kind = '-'; Text = "The check of the Herdr plugin $name failed: $($_.Exception.Message)" }
         }
     }
 }
@@ -90,6 +95,6 @@ function Set-VitraHerdrPlugins {
         $option = '--enabled'
         if ($state -eq 'disabled') { $option = '--disabled' }
         Invoke-VitraHerdr -Config $Build.Config -Arguments @('plugin', 'link', $directory, $option) | Out-Null
-        if ($state -eq 'missing') { Write-Host "Linked Herdr plugin $name`: $directory" }
+        if ($state -eq 'missing') { Write-VitraLine -Text 'Linked' -Style Good -Rest " Herdr plugin $name`: $directory" }
     }
 }

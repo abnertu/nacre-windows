@@ -45,15 +45,22 @@ function Test-VitraPathEntry {
     return $false
 }
 
-# The directory that switch adds to the User PATH, or $null.
-function Get-VitraUserPathAddition {
+# The directory that the User PATH needs, or $null while no tool and no home
+# file is in it.
+function Get-VitraUserBin {
     param($Build)
     # The persistent variable belongs to the real home, not to an alternate one.
     if (Test-VitraAlternateHome) { return $null }
     $targets = @($Build.Receipt['Files'] | ForEach-Object { $_['Target'] }) + @($Build.Tools.Values | ForEach-Object { $_['Target'] })
     if (@($targets | Where-Object { Test-VitraPathWithin $_ $script:VitraUserBin }).Count -eq 0) { return $null }
-    $directory = Join-Path (Get-VitraHomeRoot) ($script:VitraUserBin -replace '/', '\')
-    if (Test-VitraPathEntry -Value (Get-VitraUserPath) -Directory $directory) { return $null }
+    return (Join-Path (Get-VitraHomeRoot) ($script:VitraUserBin -replace '/', '\'))
+}
+
+# The directory that switch adds to the User PATH, or $null.
+function Get-VitraUserPathAddition {
+    param($Build)
+    $directory = Get-VitraUserBin $Build
+    if (-not $directory -or (Test-VitraPathEntry -Value (Get-VitraUserPath) -Directory $directory)) { return $null }
     return $directory
 }
 
@@ -63,5 +70,5 @@ function Add-VitraUserPath {
     if (-not $directory) { return }
     $entries = @((Get-VitraUserPath).TrimEnd(';'), $directory) | Where-Object { $_ }
     Set-VitraUserPath ($entries -join ';')
-    Write-Host "Added '$directory' to the User PATH."
+    Write-VitraLine -Text 'Added' -Style Good -Rest " '$directory' to the User PATH."
 }

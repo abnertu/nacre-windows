@@ -1,5 +1,6 @@
 # Module checks use isolated home, state, package, and native command fixtures.
 . (Join-Path $script:CoreRoot 'lib\common.ps1')
+. (Join-Path $script:CoreRoot 'lib\output.ps1')
 . (Join-Path $script:CoreRoot 'lib\version.ps1')
 . (Join-Path $script:CoreRoot 'lib\build.ps1')
 . (Join-Path $script:CoreRoot 'lib\modules.ps1')
@@ -310,7 +311,7 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
 
     $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $plan
-    Assert-Match $plan.Output 'Switch installs PowerShell module .Fixture. version .1.0.'
+    Assert-Match $plan.Output '(?m)^\+ PowerShell module .Fixture. version .1.0.'
     Assert-Match $plan.Output 'PowerShell\\Modules\\Fixture'
     Assert-Match $plan.Output 'WindowsPowerShell\\Modules\\Fixture'
     Assert-NoMatch $plan.Log 'winget configure -f|chezmoi apply'
@@ -323,8 +324,8 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
     Set-TestFile (Join-Path $moduleDirectory '1.0.0\Fixture.psd1') "@{ ModuleVersion = '1.0.0' }"
     $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $plan
-    Assert-Match $plan.Output 'Stale module staging directory'
-    Assert-Match $plan.Output 'has a higher version .1.0.0.'
+    Assert-Match $plan.Output '(?m)^- Stale module staging directory'
+    Assert-Match $plan.Output '(?m)^- .*has a higher version .1.0.0.'
     $health = Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment
     Assert-Success $health
     Assert-Match $health.Output 'note +modules +Stale module staging directory'
@@ -334,7 +335,7 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
     Remove-Item -LiteralPath (Join-Path $moduleDirectory '1.0\Fixture.psd1')
     $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $plan
-    Assert-Match $plan.Output 'Switch stops: .*'
-    Assert-Match $plan.Output 'without a regular'
+    Assert-Match $plan.Output '(?m)^! .*without a regular'
+    Assert-Match $plan.Output '1 conflict that stops switch\.'
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'without a regular'
 }

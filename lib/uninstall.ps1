@@ -23,12 +23,12 @@ function Remove-VitraState {
     $managed = @($script:VitraStateNames | Where-Object { Test-Path -LiteralPath (Join-Path $state $_) })
 
     if ($managed.Count -eq 0) {
-        Write-Host 'Vitra manages nothing on this host.'
+        Write-VitraLine -Text 'Vitra manages nothing on this host.'
         if (-not $Yes) { return }
     } else {
         $goes = @($managed + 'core' | Where-Object { Test-Path -LiteralPath (Join-Path $state $_) })
-        Write-Host "Goes from '$state': $($goes -join ', ')" -ForegroundColor Cyan
-        Write-Host 'Stays, with the way to remove it:' -ForegroundColor Cyan
+        Write-VitraLine -Text "Goes from '$state':" -Style Heading -Rest " $($goes -join ', ')"
+        Write-VitraLine -Text 'Stays, with the way to remove it:' -Style Heading
         $homeRoot = Get-VitraHomeRoot
 
         $kept = [ordered]@{
@@ -42,10 +42,10 @@ function Remove-VitraState {
             'Execution policy'  = 'Set-ExecutionPolicy Undefined -Scope CurrentUser, in each PowerShell edition.'
         }
 
-        foreach ($name in $kept.Keys) { Write-Host ('  {0,-18} {1}' -f $name, $kept[$name]) }
+        foreach ($name in $kept.Keys) { Write-VitraLine -Text ('  {0,-18} {1}' -f $name, $kept[$name]) }
 
         if (-not $Yes) {
-            Write-Host 'Nothing changed. To delete the state, run: vitra uninstall -Yes'
+            Write-VitraLine -Text 'Nothing changed.' -Style Attention -Rest ' To delete the state, run: vitra uninstall -Yes'
             return
         }
     }
@@ -56,5 +56,5 @@ function Remove-VitraState {
     }
 
     if ((Test-Path -LiteralPath $state) -and -not (Get-ChildItem -LiteralPath $state -Force)) { Remove-Item -LiteralPath $state -Force }
-    if ($managed.Count -gt 0) { Write-Host 'Vitra no longer manages this host. vitra switch deploys it again.' }
+    if ($managed.Count -gt 0) { Write-VitraLine -Text 'Vitra no longer manages this host.' -Style Good -Rest ' vitra switch deploys it again.' }
 }

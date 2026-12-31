@@ -84,18 +84,19 @@ function Invoke-VitraChanges {
         $runs = @($runs[-1])
     }
 
-    if ($runs.Count -eq 0) { Write-Host 'No recorded package change.' }
+    if ($runs.Count -eq 0) { Write-VitraLine -Text 'No recorded package change.' }
 
     foreach ($run in $runs) {
-        Write-Host (Format-VitraTime $run['Started']) -ForegroundColor Cyan
+        Write-VitraLine -Text (Format-VitraTime $run['Started']) -Style Heading
 
+        # In this record, - is a package that went, not the note of a plan.
         foreach ($package in $run['Packages']) {
             if (-not $package['Old']) {
-                Write-Host "+ $($package['Id']) $($package['New'])"
+                Write-VitraLine -Text "+ $($package['Id']) $($package['New'])" -Style Good
             } elseif (-not $package['New']) {
-                Write-Host "- $($package['Id']) $($package['Old'])"
+                Write-VitraLine -Text "- $($package['Id']) $($package['Old'])" -Style Removed
             } else {
-                Write-Host "~ $($package['Id']) $($package['Old']) -> $($package['New'])"
+                Write-VitraLine -Text "~ $($package['Id']) $($package['Old']) -> $($package['New'])" -Style Waits
             }
         }
     }

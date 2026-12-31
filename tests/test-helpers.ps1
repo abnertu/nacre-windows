@@ -95,10 +95,12 @@ function New-TestRoot {
         'exit /b 0'
     )
 
-    # chezmoi waits while the file 'hold' of the test root exists.
+    # chezmoi waits while the file 'hold' of the test root exists. 'chezmoi
+    # status' prints the file VITRA_FAKE_CHEZMOI_STATUS.
     $chezmoi = @(
         '@echo off'
         'echo chezmoi %*>>"%VITRA_FAKE_LOG%"'
+        'if "%1"=="status" if defined VITRA_FAKE_CHEZMOI_STATUS type "%VITRA_FAKE_CHEZMOI_STATUS%"'
         ':wait'
         'if exist "%~dp0..\hold" (ping -n 2 127.0.0.1 >nul & goto wait)'
         'if defined VITRA_FAKE_CHEZMOI_EXIT exit /b %VITRA_FAKE_CHEZMOI_EXIT%'

@@ -84,12 +84,12 @@ function Add-VitraGeneration {
 
 function Invoke-VitraGenerations {
     $generations = Get-VitraGenerations
-    if ($generations.Count -eq 0) { Write-Host 'This host has no completed switch.' }
+    if ($generations.Count -eq 0) { Write-VitraLine -Text 'This host has no completed switch.' }
 
     foreach ($generation in $generations) {
         $marker = ' '
         if ($generation.Number -eq $generations[-1].Number) { $marker = '*' }
-        Write-Host ('{0} {1,4}  {2}  {3}' -f $marker, $generation.Number, (Format-VitraTime $generation.Switched), $generation.Revision)
+        Write-VitraLine -Text ('{0} {1,4}  {2}  {3}' -f $marker, $generation.Number, (Format-VitraTime $generation.Switched), $generation.Revision)
     }
 }
 
@@ -160,7 +160,7 @@ function Invoke-VitraRollback {
         $newest = $generations[-1]
         if ($target.Id -eq $newest.Id) { $target = $newest }
         $build = Read-VitraArtifact $target.Id
-        Write-Host "Roll back to generation $($target.Number) of $(Format-VitraTime $target.Switched): $($build.Path)"
+        Write-VitraHeading "Roll back to generation $($target.Number) of $(Format-VitraTime $target.Switched): $($build.Path)"
 
         try {
             $declared = @(Get-VitraHomeTargets $build)
@@ -169,7 +169,7 @@ function Invoke-VitraRollback {
             $pending = Join-Path (Get-VitraStateRoot) 'pending.json'
             if (Test-Path -LiteralPath $pending) { $replaced += (Read-VitraJson $pending)['Id'] }
             $names = @($replaced | ForEach-Object { Get-VitraHomeTargets (Read-VitraArtifact $_) } | Where-Object { $declared -notcontains $_ } | Sort-Object -Unique)
-            foreach ($name in $names) { Write-Host "Not in generation $($target.Number), but a rollback deletes nothing: ~/$name" }
+            foreach ($name in $names) { Write-VitraLine -Text "Not in generation $($target.Number), but a rollback deletes nothing: ~/$name" -Style Attention }
         } catch {
             Write-Warning "The files that stay are unknown: $($_.Exception.Message)"
         }

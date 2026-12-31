@@ -144,7 +144,7 @@ function Test-VitraModulePathOverlap {
 # switch. Missing versions are work for switch, and staging is retry state.
 function Get-VitraModuleState {
     param($Build, [string]$Documents)
-    $state = @{ Documents = $null; Blocking = @(); Warnings = @(); Installs = @(); Staging = @() }
+    $state = @{ Documents = $null; Blocking = @(); Warnings = @(); Installs = @(); Current = @(); Staging = @() }
     if ($Build.Modules.Count -eq 0) { return $state }
     if (-not $PSBoundParameters.ContainsKey('Documents')) { $Documents = Get-VitraDocumentsDirectory }
 
@@ -193,6 +193,8 @@ function Get-VitraModuleState {
 
                 if ($null -eq $item) {
                     $state.Installs += @{ Id = $id; Pin = $pin; ModuleDirectory = $moduleDirectory; VersionPath = $versionPath }
+                } else {
+                    $state.Current += $versionPath
                 }
 
                 if (-not [IO.Directory]::Exists($moduleDirectory)) { continue }
@@ -291,7 +293,7 @@ function Install-VitraModuleVersion {
             }
         }
 
-        Write-Host "Installed PowerShell module '$($Install.Id)' to '$($Install.VersionPath)'."
+        Write-VitraLine -Text 'Installed' -Style Good -Rest " PowerShell module '$($Install.Id)' to '$($Install.VersionPath)'."
     } finally {
         $remaining = Get-VitraModulePathItem $staging
         if ($null -ne $remaining) { Remove-VitraStagingEntry $remaining }

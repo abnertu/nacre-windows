@@ -449,6 +449,6 @@ function Lock-VitraPins {
         $errors = Get-VitraDependencyRangeErrors -Config $Config -Pins (Get-VitraEffectiveModulePins $locks) -NewIds $newIds
         if ($errors.Count -gt 0) { throw ("lock changed nothing:`n  " + ($errors -join "`n  ")) }
         Write-VitraLockFile $LockPath ((ConvertTo-VitraJson $lock) + "`n")
-        foreach ($message in $messages) { Write-Host $message }
+        foreach ($message in $messages) { Write-VitraLine -Text $message }
     }
 }

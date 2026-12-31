@@ -1,5 +1,6 @@
 # Isolate the host probe and policy writer from persistent Windows policy.
 . (Join-Path $script:CoreRoot 'lib\common.ps1')
+. (Join-Path $script:CoreRoot 'lib\output.ps1')
 . (Join-Path $script:CoreRoot 'lib\execution-policy.ps1')
 
 function Invoke-TestPolicyDecision {
@@ -124,7 +125,7 @@ Test 'plan and checkhealth report policy changes and switch stops at a policy bl
         return @{ Path = $root; Id = 'test'; Links = @{}; Config = @{ Checkhealth = @{ Commands = @{} } } }
     }
 
-    function Get-VitraModuleState { return @{ Blocking = @(); Warnings = @(); Installs = @(); Documents = $null } }
+    function Get-VitraModuleState { return @{ Blocking = @(); Warnings = @(); Installs = @(); Current = @(); Documents = $null } }
 
     function Get-VitraSourceIssues { return , @() }
 
@@ -144,7 +145,7 @@ Test 'plan and checkhealth report policy changes and switch stops at a policy bl
 
     function Invoke-VitraNative { $script:VitraExitCode = 0 }
 
-    function Get-VitraPackageDrift { return @{ Lines = @(); Failure = $null } }
+    function Get-VitraPackageDrift { return @{ Changes = @(); Failure = $null } }
 
     function Write-Host { param($Message, $ForegroundColor, [switch]$NoNewline) $messages.Add($Message) }
 
@@ -160,8 +161,8 @@ Test 'plan and checkhealth report policy changes and switch stops at a policy bl
     }
 
     Invoke-VitraPlan -CoreRoot $root -MachineRoot $root
-    Assert-True ($messages.Contains($proposed)) 'Plan omitted the proposed policy change.'
-    Assert-True ($messages.Contains("Switch stops: $blocker")) 'Plan omitted the policy blocker.'
+    Assert-True ($messages.Contains("~ $proposed")) 'Plan omitted the proposed policy change.'
+    Assert-True ($messages.Contains("! $blocker")) 'Plan omitted the policy blocker.'
     $messages.Clear()
     Assert-True (Invoke-VitraCheckhealth -CoreRoot $root -MachineRoot $root) 'checkhealth found no problem.'
     foreach ($message in $proposed, $blocker) { Assert-Match ($messages -join "`n") ([regex]::Escape($message)) }

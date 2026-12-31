@@ -161,9 +161,9 @@ Test 'plan reports package drift from winget export and changes nothing' {
     $environment = @{ VITRA_FAKE_WINGET_EXPORT = $present; VITRA_FAKE_WINGET_EXPORT_VERSIONS = $versioned; VITRA_FAKE_WINGET_INSTALLED = 'Fixture.Unexported' }
     $result = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $result
-    Assert-Match $result.Output '~ package Fixture\.Pinned 1\.0, declared 2\.0'
-    Assert-Match $result.Output '\+ package Fixture\.Missing \(missing'
-    Assert-Match $result.Output '~ package Fixture\.Gone: the installed version is not the declared 3\.0'
+    Assert-Match $result.Output '(?m)^~ package Fixture\.Pinned 1\.0, declared 2\.0'
+    Assert-Match $result.Output '(?m)^\+ package Fixture\.Missing \(missing'
+    Assert-Match $result.Output '(?m)^~ package Fixture\.Gone: the installed version is not the declared 3\.0'
     Assert-NoMatch $result.Output 'Fixture\.Old'
     Assert-NoMatch $result.Output 'Fixture\.Unexported'
     Assert-Match $result.Log 'winget list --id Fixture\.Unexported --exact --source winget'
@@ -173,6 +173,30 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'Plan recorded an artifact.'
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'
+}
+
+Test 'plan marks each change, lists an unchanged resource only with -Verbose and ends with the counts' {
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Role = 'minimal'`n    Packages = @{ 'Fixture.Missing' = `$true }" -HomeFiles @{ '.vimrc' = "set number`n"; '.config\fixture\new.toml' = "a = 1`n" }
+    $status = Join-Path $root 'status.txt'
+    # The home has an edited .vimrc and no .config. The profile of the core is current.
+    Set-TestFile $status "MM .vimrc`n A .config`n A .config/fixture`n A .config/fixture/new.toml`n"
+    $environment = @{ VITRA_FAKE_WINGET_EXPORT = (New-TestInstalledExport -Root $root -Without 'Fixture.Missing'); VITRA_FAKE_CHEZMOI_STATUS = $status }
+
+    $result = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
+    Assert-Success $result
+    Assert-Match $result.Output '(?m)^\+ package Fixture\.Missing \(missing'
+    Assert-Match $result.Output '(?m)^~ home file ~/\.vimrc \(edited on this host'
+    Assert-Match $result.Output '(?m)^\+ home file ~/\.config/fixture/new\.toml\r?$'
+    Assert-NoMatch $result.Output '(?m)^= |home target' 'without -Verbose'
+    $lines = @($result.Output -split "`r?`n" | Where-Object { $_.Trim() })
+    Assert-Match $lines[-1] '^Plan: 3 changes, [1-9]\d* unchanged\.$'
+    $unchanged = [int]([regex]::Match($lines[-1], '(\d+) unchanged').Groups[1].Value)
+
+    $verbose = Invoke-Vitra -Root $root -Arguments @('plan', '-Verbose') -Environment $environment
+    Assert-Match $verbose.Output '(?m)^= package Git\.Git\r?$'
+    Assert-Match $verbose.Output '(?m)^= home file ~/\.config/powershell/profile\.ps1\r?$'
+    $same = @($verbose.Output -split "`r?`n" | Where-Object { $_ -match '^= ' })
+    Assert-True ($same.Count -eq $unchanged) "The plan counts $unchanged unchanged resources and lists $($same.Count)."
 }
 
 Test 'plan and switch print the artifact path only with -Verbose or with a failure' {
@@ -297,8 +321,8 @@ Test 'switch adds the User PATH entry one time and links the Herdr plugin' {
     $store = @{ Path = '%USERPROFILE%\tools;C:\Other;'; Writes = 0; Alternate = $false }
 
     $plan = Invoke-TestRealHome -Root $root -Store $store -Command 'plan'
-    Assert-Match $plan ([regex]::Escape("Switch adds '$bin' to the User PATH."))
-    Assert-Match $plan 'Herdr has no plugin HerdrCompose; switch links'
+    Assert-Match $plan ('(?m)^' + [regex]::Escape("+ User PATH entry '$bin'"))
+    Assert-Match $plan '(?m)^\+ Herdr has no plugin HerdrCompose; switch links'
     $health = Invoke-TestRealHome -Root $root -Store $store -Command 'checkhealth'
     Assert-Match $health ([regex]::Escape("'$bin' is not on the User PATH"))
     Assert-Match $health 'Herdr has no plugin HerdrCompose'
@@ -310,7 +334,7 @@ Test 'switch adds the User PATH entry one time and links the Herdr plugin' {
     Assert-Match (Read-TestText (Join-Path $root 'log.txt')) 'chezmoi apply[^\n]*\n(herdr plugin list[^\n]*\n)?herdr plugin link \S*herdr-compose --enabled'
 
     $plan = Invoke-TestRealHome -Root $root -Store $store -Command 'plan'
-    Assert-NoMatch $plan 'Switch adds|Herdr has no plugin' 'after a switch'
+    Assert-NoMatch $plan 'User PATH entry|Herdr has no plugin' 'after a switch'
     $health = Invoke-TestRealHome -Root $root -Store $store -Command 'checkhealth'
     Assert-NoMatch $health 'is not on the User PATH|Herdr has no plugin' 'after a switch'
     Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
@@ -339,8 +363,8 @@ Test 'plan continues when Herdr cannot list its plugins' {
     $root = New-TestHerdrMachine
     [System.IO.File]::WriteAllText((Join-Path $root 'bin\herdr.cmd'), "@exit /b 3`r`n")
     $plan = Invoke-TestRealHome -Root $root -Store @{ Path = ''; Writes = 0; Alternate = $false } -Command 'plan'
-    Assert-Match $plan 'The check of the Herdr plugin HerdrCompose failed: .*exit code 3'
-    Assert-Match $plan 'Plan changes nothing'
+    Assert-Match $plan '(?m)^- The check of the Herdr plugin HerdrCompose failed: .*exit code 3'
+    Assert-Match $plan '(?m)^Plan: \d+ changes?, \d+ unchanged\.$'
 }
 
 Test 'switch keeps a disabled Herdr plugin disabled' {
@@ -354,7 +378,7 @@ Test 'switch keeps a disabled Herdr plugin disabled' {
 Test 'an alternate home changes neither the User PATH nor the Herdr registry' {
     $root = New-TestHerdrMachine
     $store = @{ Path = ''; Writes = 0; Alternate = $true }
-    Assert-NoMatch (Invoke-TestRealHome -Root $root -Store $store -Command 'plan') 'Switch adds|Herdr has no plugin'
+    Assert-NoMatch (Invoke-TestRealHome -Root $root -Store $store -Command 'plan') 'User PATH entry|Herdr has no plugin'
     Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
     Assert-True ($store.Writes -eq 0) 'The User PATH changed.'
     Assert-NoMatch (Read-TestText (Join-Path $root 'log.txt')) '(?m)^herdr '

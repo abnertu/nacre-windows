@@ -250,7 +250,7 @@ function Invoke-VitraLocked {
     try {
         # An abandoned lock belongs to this process: its owner ended without a release.
         try { $mutexHeld = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $mutexHeld = $true }
-        if (-not $mutexHeld) { Write-Host "Another Vitra run uses '$MutexPath'. This run waits for its end." }
+        if (-not $mutexHeld) { Write-VitraLine -Text "Another Vitra run uses '$MutexPath'. This run waits for its end." -Style Waits }
 
         # Short waits, because PowerShell handles Ctrl+C only between them.
         while (-not $mutexHeld) {

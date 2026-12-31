@@ -174,27 +174,28 @@ function Get-VitraPackageState {
     return @{ Packages = $packages; Present = $present; Known = $known; Failure = $null }
 }
 
-# One line for each package that switch would change, or a Failure message.
+# One plan line for each declared package, as @{ Kind; Text }, or a Failure
+# message.
 function Get-VitraPackageDrift {
     param([System.Collections.IDictionary]$Config)
     $state = Get-VitraPackageState $Config
-    if ($state.Failure) { return @{ Lines = @(); Failure = $state.Failure } }
+    if ($state.Failure) { return @{ Changes = @(); Failure = $state.Failure } }
 
-    $lines = @(foreach ($package in $state.Packages) {
+    $changes = @(foreach ($package in $state.Packages) {
             if ($package.State -eq 'missing') {
-                "+ package $($package.Id) (missing; switch installs it)"
-            } elseif ($package.State -eq 'different') {
-                if ($package.Installed) {
-                    "~ package $($package.Id) $($package.Installed), declared $($package.Version)"
-                } elseif ($state.Present.ContainsKey($package.Key)) {
-                    "~ package $($package.Id): the installed version is not the declared $($package.Version)"
-                } else {
-                    "~ package $($package.Id): WinGet cannot read the installed version; declared $($package.Version)"
-                }
+                @{ Kind = '+'; Text = "package $($package.Id) (missing; switch installs it)" }
+            } elseif ($package.State -ne 'different') {
+                @{ Kind = '='; Text = "package $($package.Id)" }
+            } elseif ($package.Installed) {
+                @{ Kind = '~'; Text = "package $($package.Id) $($package.Installed), declared $($package.Version)" }
+            } elseif ($state.Present.ContainsKey($package.Key)) {
+                @{ Kind = '~'; Text = "package $($package.Id): the installed version is not the declared $($package.Version)" }
+            } else {
+                @{ Kind = '~'; Text = "package $($package.Id): WinGet cannot read the installed version; declared $($package.Version)" }
             }
         })
 
-    return @{ Lines = $lines; Failure = $null }
+    return @{ Changes = $changes; Failure = $null }
 }
 
 # Return the document to configure, or nothing when no package needs a change.
@@ -223,7 +224,7 @@ function Get-VitraPackageDocument {
     # For the list below and the record of the changes.
     if ($known.Count -eq 0) { try { $known = Invoke-VitraWinGetQuery { Get-VitraWinGetExport -IncludeVersions } } catch { Write-Verbose "No versions: $_" } }
 
-    Write-Host "$($changed.Count) of $($state.Packages.Count) packages need a change:"
+    Write-VitraLine -Text "$($changed.Count) of $($state.Packages.Count) packages need a change:"
 
     foreach ($package in $changed) {
         $name = "$($names.Count + 1)/$($changed.Count) $($actions[$package.State]) $($package.Id)"
@@ -231,11 +232,11 @@ function Get-VitraPackageDocument {
         $versions = $package.Installed
         if (-not $versions -and $known.ContainsKey($package.Key)) { $versions = $known[$package.Key].Version }
         if ($package.State -eq 'different') { $versions += " -> $($package.Version)" }
-        Write-Host "  $name $versions".TrimEnd()
+        Write-VitraLine -Text ("  $name $versions".TrimEnd())
     }
 
-    Write-Host 'WinGet works in this order and shows the number of the current package.'
-    Write-Host 'An installer can ask for elevation in a window behind this one. The run waits for your answer.'
+    Write-VitraLine -Text 'WinGet works in this order and shows the number of the current package.'
+    Write-VitraLine -Text 'An installer can ask for elevation in a window behind this one. The run waits for your answer.' -Style Waits
     $document = Join-Path (Get-VitraStateRoot) 'packages.winget'
     Write-VitraText $document (New-VitraWinGetDocument -Config $Build.Config -UseLatest:$Update -Names $names)
     return @{ Path = $document; Packages = $changed; Before = (Join-VitraPackageVersions -Present $state.Present -Known $known) }
@@ -246,14 +247,14 @@ function Get-VitraPackageDocument {
 # output of WinGet, which then drops its progress, colors and encoding.
 function Invoke-VitraPackageStage {
     param($Build, [switch]$Update, [switch]$Yes)
-    Write-Host '==> Packages: asking WinGet which ones differ'
+    Write-VitraHeading 'Packages: asking WinGet which ones differ'
     $document = Get-VitraPackageDocument -Build $Build -Update:$Update
 
     if (-not $document) {
         $script:VitraExitCode = 0
         $upgrade = ''
         if ($Update) { $upgrade = ' or to upgrade' }
-        Write-Host "Nothing to install$upgrade."
+        Write-VitraLine -Text "Nothing to install$upgrade."
         return
     }
 

@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking:** the install script and `upgrade self` without `Core.Ref` follow `main`, not the newest release. `Core.Ref` and `-Ref` also take a tag. `-Release` is gone.
 - **Breaking:** `plan` stops at `-Yes`. It accepted the option for wrappers that cannot run this core.
 - `plan`, `switch` and `upgrade` print the artifact path only with `-Verbose`, or when the command fails.
+- `plan` prints one line with a marker for each change: `+` adds, `~` changes, `!` stops `switch`, and `-` is a note. Each home file and each source archive has a line. The sentences `Switch sets`, `Switch adds`, `Switch installs` and `Switch stops:` are gone.
+- The last line of `plan` counts the changes, the unchanged resources and the conflicts, such as `Plan: 3 changes, 41 unchanged.` It replaces `Plan changes nothing.`
+- `plan -Verbose` also lists each resource without a change, with `=`.
+- A line has a color only on a terminal. `NO_COLOR`, `CI` and `TERM=dumb` turn the colors off. The markers and the words stay.
 
 ## [0.5.0] - 2026-12-30
 

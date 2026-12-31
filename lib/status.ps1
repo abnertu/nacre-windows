@@ -57,8 +57,7 @@ function Invoke-VitraStatus {
     }
 
     foreach ($label in $lines.Keys) {
-        Write-Host ('{0,-13}' -f $label) -ForegroundColor Cyan -NoNewline
-        Write-Host $lines[$label]
+        Write-VitraLine -Text ('{0,-13}' -f $label) -Style Heading -Rest $lines[$label]
     }
 }
 
@@ -127,12 +126,14 @@ function Invoke-VitraPackages {
 
     $width = (@($rows.Keys) + @($unmanaged.Keys) + 'PACKAGE' | Measure-Object -Property Length -Maximum).Maximum
     $format = "{0,-$width} {1,-12} {2,-10} {3}"
-    Write-Host ($format -f 'PACKAGE', 'OWNER', 'STATE', 'INSTALLED') -ForegroundColor Cyan
+    Write-VitraLine -Text ($format -f 'PACKAGE', 'OWNER', 'STATE', 'INSTALLED') -Style Heading
+    # The states of a plan line: a package that switch changes, and one that it leaves.
+    $styles = @{ installed = ''; missing = 'Good'; different = 'Waits'; outdated = 'Waits'; withdrawn = 'Quiet' }
 
     foreach ($id in (Get-VitraSortedKeys $rows)) {
         $row = $rows[$id]
-        Write-Host ($format -f $id, $row.Owner, $row.State, $row.Installed).TrimEnd()
+        Write-VitraLine -Text (($format -f $id, $row.Owner, $row.State, $row.Installed).TrimEnd()) -Style $styles[$row.State]
     }
 
-    foreach ($id in (Get-VitraSortedKeys $unmanaged)) { Write-Host ($format -f $id, '-', 'unmanaged', $unmanaged[$id].Installed) }
+    foreach ($id in (Get-VitraSortedKeys $unmanaged)) { Write-VitraLine -Text ($format -f $id, '-', 'unmanaged', $unmanaged[$id].Installed) -Style Quiet }
 }

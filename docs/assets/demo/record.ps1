@@ -54,7 +54,7 @@ $story = @(
         Beats = @(
             @{
                 Command = '.\vitra.ps1 plan'
-                Shows   = $missing + @('Switch sets User XDG_CONFIG_HOME to', 'chezmoi is not installed yet', 'Plan changes nothing.')
+                Shows   = $missing + @('+ User XDG_CONFIG_HOME', 'chezmoi is not installed yet', 'Plan: ')
                 Lacks   = @()
             }
         )
@@ -74,7 +74,7 @@ $story = @(
         Beats = @(
             @{
                 Command = '.\vitra.ps1 plan'
-                Shows   = @('Packages: each declared package is installed.', 'Plan changes nothing.')
+                Shows   = @('Plan: 0 changes, ')
                 Lacks   = @('+ package', 'XDG_CONFIG_HOME', 'chezmoi is not installed yet')
             }
             @{

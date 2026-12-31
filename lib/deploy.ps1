@@ -46,7 +46,7 @@ function Set-VitraConfigHome {
         }
         'missing' {
             [Environment]::SetEnvironmentVariable('XDG_CONFIG_HOME', $configHome.Desired, 'User')
-            Write-Host "Set User XDG_CONFIG_HOME to '$($configHome.Desired)'."
+            Write-VitraLine -Text 'Set' -Style Good -Rest " User XDG_CONFIG_HOME to '$($configHome.Desired)'."
         }
     }
 
@@ -114,7 +114,7 @@ function Set-VitraSourceLinks {
         if ($state.State -eq 'missing') {
             New-VitraDirectory (Split-Path -Parent $state.Full)
             New-Item -ItemType Junction -Path $state.Full -Target $link.Path | Out-Null
-            Write-Host "Linked $name`: $($state.Full) -> $($link.Path)"
+            Write-VitraLine -Text 'Linked' -Style Good -Rest " $name`: $($state.Full) -> $($link.Path)"
         }
     }
 }
@@ -129,7 +129,7 @@ function Invoke-VitraWithArtifact {
     try {
         & $Body
     } catch {
-        if ($VerbosePreference -ne 'Continue') { Write-Host $line }
+        if ($VerbosePreference -ne 'Continue') { Write-VitraLine -Text $line }
         throw
     }
 }
@@ -140,55 +140,142 @@ function Invoke-VitraPlan {
     Invoke-VitraWithArtifact -Build $build -Body { Show-VitraPlan $build }
 }
 
+# The lines of chezmoi status, which names each target that differs.
+function Get-VitraHomeStatus {
+    param($Build)
+    # Windows PowerShell turns redirected native errors into terminating ones.
+    $ErrorActionPreference = 'Continue'
+    $lines = @(& chezmoi @(@('status') + (Get-VitraChezmoiArguments $Build.Path)) 2>&1 | ForEach-Object { [string]$_ })
+    return @{ ExitCode = $LASTEXITCODE; Lines = $lines }
+}
+
+# One plan line, as @{ Kind; Text }, for each home file, tool and source
+# archive, and for each other target that an apply would change. A status line
+# has two letters and the target. The first letter compares the target with
+# what chezmoi wrote last. The second one tells what an apply does: A adds, M
+# changes, D deletes and R runs.
+function Get-VitraHomeChanges {
+    param($Build, [string[]]$Status)
+    $differs = @{}
+
+    foreach ($line in $Status) {
+        if ($line -notmatch '^(.)([ADMR]) (.+)$') { continue }
+        $differs[$Matches[3].Replace('\', '/').Trim('/').ToLowerInvariant()] = @{ Target = $Matches[3]; Edited = $Matches[1] -eq 'M'; Apply = $Matches[2] }
+    }
+
+    $kinds = @{ A = '+'; M = '~'; D = '~'; R = '~' }
+    $notes = @{ A = ''; M = ''; D = ' (switch deletes it)'; R = ' (switch runs it)' }
+    $declared = @()
+
+    # The archive owns its directory, so a new source has a line for each file.
+    foreach ($name in (Get-VitraSortedKeys $Build.Archives)) {
+        $target = $Build.Archives[$name].Trim('/')
+        $key = $target.ToLowerInvariant()
+        $declared += $key
+        $inside = @($differs.Keys | Where-Object { $_ -eq $key -or $_.StartsWith("$key/", [StringComparison]::Ordinal) })
+
+        if ($inside.Count -eq 0) {
+            @{ Kind = '='; Text = "source $name in ~/$target" }
+        } elseif ($differs.ContainsKey($key) -and $differs[$key].Apply -eq 'A') {
+            @{ Kind = '+'; Text = "source $name in ~/$target" }
+        } else {
+            @{ Kind = '~'; Text = "source $name in ~/$target ($($inside.Count) of its entries differ)" }
+        }
+
+        foreach ($entry in $inside) { $differs.Remove($entry) }
+    }
+
+    $files = @($Build.Receipt['Files'] | ForEach-Object { $_['Target'] }) + @($Build.Tools.Values | ForEach-Object { $_['Target'] })
+
+    foreach ($target in ($files | Sort-Object)) {
+        $key = $target.Trim('/').ToLowerInvariant()
+        $declared += $key
+
+        if (-not $differs.ContainsKey($key)) {
+            @{ Kind = '='; Text = "home file ~/$target" }
+            continue
+        }
+
+        $entry = $differs[$key]
+        $note = $notes[$entry.Apply]
+        if ($entry.Edited) { $note = ' (edited on this host since the last apply)' }
+        @{ Kind = $kinds[$entry.Apply]; Text = "home file ~/$target$note" }
+        $differs.Remove($key)
+    }
+
+    foreach ($key in (Get-VitraSortedKeys $differs)) {
+        # The directory above a declared target comes with that target.
+        if (@($declared | Where-Object { $_.StartsWith("$key/", [StringComparison]::Ordinal) }).Count -gt 0) { continue }
+        $entry = $differs[$key]
+        @{ Kind = $kinds[$entry.Apply]; Text = "home target ~/$($entry.Target)$($notes[$entry.Apply])" }
+    }
+}
+
 function Show-VitraPlan {
     param($Build)
+    $plan = New-VitraPlan
     $drift = Get-VitraPackageDrift $build.Config
 
     if ($drift.Failure) {
-        Write-Warning "Package check skipped: $($drift.Failure)"
-    } elseif ($drift.Lines.Count -eq 0) {
-        Write-Host 'Packages: each declared package is installed.'
+        Add-VitraChange $plan '-' "packages: the check failed, so the plan counts none: $($drift.Failure)"
     } else {
-        foreach ($line in $drift.Lines) { Write-Host $line }
+        foreach ($change in $drift.Changes) { Add-VitraChange $plan $change.Kind $change.Text }
     }
 
     $configHome = Get-VitraConfigHomeState $build.Config
 
     switch ($configHome.State) {
-        'missing' { Write-Host "Switch sets User XDG_CONFIG_HOME to '$($configHome.Desired)'." }
-        'different' { Write-Warning "Switch stops: XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'." }
+        'missing' { Add-VitraChange $plan '+' "User XDG_CONFIG_HOME '$($configHome.Desired)'" }
+        'current' { Add-VitraChange $plan '=' "User XDG_CONFIG_HOME '$($configHome.Desired)'" }
+        'different' { Add-VitraChange $plan '!' "User XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'. Change ConfigHome or the variable." }
     }
 
-    $directory = Get-VitraUserPathAddition $build
-    if ($directory) { Write-Host "Switch adds '$directory' to the User PATH." }
+    $directory = Get-VitraUserBin $build
 
-    foreach ($issue in (Get-VitraSourceIssues $build)) { Write-Warning "Switch stops: $issue" }
+    if ($directory) {
+        $kind = '='
+        if (Get-VitraUserPathAddition $build) { $kind = '+' }
+        Add-VitraChange $plan $kind "User PATH entry '$directory'"
+    }
+
+    foreach ($issue in (Get-VitraSourceIssues $build)) { Add-VitraChange $plan '!' $issue }
 
     $modules = Get-VitraModuleState $build
-    foreach ($issue in $modules.Blocking) { Write-Warning "Switch stops: $issue" }
-    foreach ($warning in $modules.Warnings) { Write-Warning $warning }
+    foreach ($issue in $modules.Blocking) { Add-VitraChange $plan '!' $issue }
+    foreach ($warning in $modules.Warnings) { Add-VitraChange $plan '-' $warning }
 
     foreach ($install in $modules.Installs) {
-        Write-Host "Switch installs PowerShell module '$($install.Id)' version '$($install.Pin.ModuleVersion)' to '$($install.VersionPath)'."
+        Add-VitraChange $plan '+' "PowerShell module '$($install.Id)' version '$($install.Pin.ModuleVersion)' in '$($install.VersionPath)'"
     }
 
+    foreach ($path in $modules.Current) { Add-VitraChange $plan '=' "PowerShell module in '$path'" }
+
     foreach ($change in (Get-VitraModulePolicyChanges $build)) {
-        if ($change.Blocking) { Write-Warning "Switch stops: $($change.Message)" } else { Write-Host $change.Message }
+        $kind = '~'
+        if ($change.Blocking) { $kind = '!' }
+        Add-VitraChange $plan $kind $change.Message
     }
 
     foreach ($name in (Get-VitraSortedKeys $build.Links)) {
-        Write-Host "$name is linked to the Development path '$($build.Links[$name].Path)'."
+        $link = $build.Links[$name]
+        $state = Get-VitraTargetState -Target $link.Target -Path $link.Path
+        # Each other state is a source issue above.
+        if ($state.State -eq 'missing') { Add-VitraChange $plan '+' "link $name`: '$($state.Full)' -> '$($link.Path)'" }
+        if ($state.State -eq 'linked') { Add-VitraChange $plan '=' "link $name`: '$($state.Full)' -> '$($link.Path)'" }
     }
 
-    foreach ($line in (Get-VitraHerdrPluginDrift $build)) { Write-Host $line }
+    foreach ($change in (Get-VitraHerdrPluginDrift $build)) { Add-VitraChange $plan $change.Kind $change.Text }
 
     if (Test-VitraCommand 'chezmoi') {
+        $status = Get-VitraHomeStatus $build
+        if ($status.ExitCode -ne 0) { throw "'chezmoi status' failed with exit code $($status.ExitCode): $($status.Lines -join ' ')" }
+        foreach ($change in (Get-VitraHomeChanges -Build $build -Status $status.Lines)) { Add-VitraChange $plan $change.Kind $change.Text }
         Invoke-VitraNative -Command 'chezmoi' -Arguments (@('diff', '--no-pager') + (Get-VitraChezmoiArguments $build.Path))
     } else {
-        Write-Host 'chezmoi is not installed yet; switch installs it before the home diff.'
+        Add-VitraChange $plan '-' 'home files: chezmoi is not installed yet, so the plan counts none. Switch installs it first.'
     }
 
-    Write-Host 'Plan changes nothing.'
+    Write-VitraPlanSummary $plan
 }
 
 function Assert-VitraSwitchPreflight {
@@ -259,7 +346,7 @@ function Invoke-VitraDeployment {
     if ($script:VitraExitCode -eq $script:VitraWinGetAgreementDeclined) {
         # WinGet applied nothing; this switch did not start.
         Remove-Item -LiteralPath $pending -Force
-        Write-Host 'Not applied: the WinGet configuration agreement was declined. Run switch again and accept it, or add -Yes.'
+        Write-VitraLine -Text 'Not applied' -Style Attention -Rest ': the WinGet configuration agreement was declined. Run switch again and accept it, or add -Yes.'
         return
     }
 
@@ -270,10 +357,10 @@ function Invoke-VitraDeployment {
         throw 'chezmoi is not on PATH after the package stage. Declare twpayne.chezmoi or install chezmoi.'
     }
 
-    if ($Build.Modules.Count -gt 0) { Write-Host '==> PowerShell modules' }
+    if ($Build.Modules.Count -gt 0) { Write-VitraHeading 'PowerShell modules' }
     Set-VitraModulePolicies $build
     Install-VitraModules $ModuleState
-    Write-Host '==> Home files'
+    Write-VitraHeading 'Home files'
     Set-VitraSourceLinks $build
     $apply = @('apply') + (Get-VitraChezmoiArguments $build.Path)
     # Interactive apply asks before it replaces a file that differs.
@@ -286,5 +373,5 @@ function Invoke-VitraDeployment {
     Write-VitraRecord (Join-Path $state 'current.json') @{ Id = $build.Id; Path = $build.Path; Revision = $Revision; Switched = $switched }
 
     Remove-Item -LiteralPath $pending -Force
-    Write-Host "Switched to $($build.Id)."
+    Write-VitraLine -Text 'Switched' -Style Good -Rest " to $($build.Id)."
 }

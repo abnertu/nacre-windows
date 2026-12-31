@@ -178,7 +178,7 @@ function Get-VitraPendingFinding {
 function Get-VitraPackageFinding {
     param($Build)
     $drift = Get-VitraPackageDrift $Build.Config
-    $problems = $drift.Lines
+    $problems = @($drift.Changes | Where-Object { $_.Kind -ne '=' } | ForEach-Object { "$($_.Kind) $($_.Text)" })
     if ($drift.Failure) { $problems = "The package check failed: $($drift.Failure)" }
     New-VitraFinding -Label 'packages' -Problems $problems -Fine 'each declared package is installed'
 }
@@ -186,14 +186,9 @@ function Get-VitraPackageFinding {
 function Get-VitraHomeFinding {
     param($Build)
     if (-not (Test-VitraCommand 'chezmoi')) { return (New-VitraFinding -Label 'home' -Problems 'chezmoi is not on PATH.') }
-    $status = @(& chezmoi @(@('status') + (Get-VitraChezmoiArguments $Build.Path)) 2>&1 | ForEach-Object { [string]$_ })
-    $problems = @()
-
-    if ($LASTEXITCODE -ne 0) {
-        $problems = "chezmoi status failed with exit code $LASTEXITCODE."
-    } elseif ($status.Count -gt 0) {
-        $problems = @($status | ForEach-Object { "A home file differs from the artifact: $_" })
-    }
+    $status = Get-VitraHomeStatus $Build
+    $problems = @($status.Lines | ForEach-Object { "A home file differs from the artifact: $_" })
+    if ($status.ExitCode -ne 0) { $problems = "chezmoi status failed with exit code $($status.ExitCode)." }
 
     New-VitraFinding -Label 'home' -Problems $problems -Fine 'the home files match the artifact'
 }
@@ -237,7 +232,7 @@ function Get-VitraEnvironmentFindings {
     $problem = ''
     if ($directory) { $problem = "'$directory' is not on the User PATH. Run vitra switch." }
     New-VitraFinding -Label 'path' -Problems $problem -Fine 'the User PATH holds the directory of the tools'
-    New-VitraFinding -Label 'herdr' -Problems @(Get-VitraHerdrPluginDrift $Build) -Fine 'each Herdr plugin is linked'
+    New-VitraFinding -Label 'herdr' -Problems @(Get-VitraHerdrPluginDrift $Build | Where-Object { $_.Kind -ne '=' } | ForEach-Object { $_.Text }) -Fine 'each Herdr plugin is linked'
 
     # An alternate home is isolated from persistent user and machine settings.
     if (-not (Test-VitraAlternateHome)) {
@@ -251,7 +246,7 @@ function Get-VitraEnvironmentFindings {
 function Invoke-VitraCheckhealth {
     param([string]$CoreRoot, [string]$MachineRoot)
     $build = Invoke-VitraBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
-    $colors = @{ ok = 'Green'; note = 'Cyan'; warn = 'Yellow' }
+    $styles = @{ ok = 'Good'; note = 'Waits'; warn = 'Attention' }
     $problems = $false
 
     $checks = @(
@@ -267,8 +262,7 @@ function Invoke-VitraCheckhealth {
     foreach ($check in $checks) {
         foreach ($finding in (& $check)) {
             if ($finding.State -eq 'warn') { $problems = $true }
-            Write-Host ('{0,-5} ' -f $finding.State) -ForegroundColor $colors[$finding.State] -NoNewline
-            Write-Host ('{0,-9} {1}' -f $finding.Label, $finding.Text)
+            Write-VitraLine -Text ('{0,-5}' -f $finding.State) -Style $styles[$finding.State] -Rest (' {0,-9} {1}' -f $finding.Label, $finding.Text)
         }
     }
 

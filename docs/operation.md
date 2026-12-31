@@ -9,7 +9,12 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 3. Run `vitra switch`.
 4. Commit the change.
 
-`plan` shows the home diff only when chezmoi is installed.
+`plan` prints one line for each resource that `switch` would change, and then the home diff of chezmoi. `vitra help` names the markers.
+The last line counts the `+` and `~` lines as changes, and the `=` lines as unchanged.
+`plan` exits with 0 also when it has a `!` line. `switch` then stops before it changes the host.
+A source archive is one line, with the number of its entries that differ.
+A home file that you edited on the host has the note `edited on this host since the last apply`.
+`plan` lists and counts home files only when chezmoi is installed.
 `plan`, `switch` and `upgrade` print the path of the artifact only with `-Verbose`, or when the command fails.
 `switch` also corrects a wrong pinned version. [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
 

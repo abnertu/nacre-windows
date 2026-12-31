@@ -99,6 +99,6 @@ function Set-VitraModulePolicies {
     foreach ($change in $changes) {
         $status = Invoke-VitraPolicyProbe -Edition $change.Edition -Executable $change.Executable -Apply
         if ($status -in @('MachinePolicy', 'UserPolicy')) { throw (Get-VitraPolicyBlocker -Edition $change.Edition -Scope $status) }
-        if ($status -eq 'Changed') { Write-Host "Set the PowerShell $($change.Edition) CurrentUser execution policy to RemoteSigned." }
+        if ($status -eq 'Changed') { Write-VitraLine -Text 'Set' -Style Good -Rest " the PowerShell $($change.Edition) CurrentUser execution policy to RemoteSigned." }
     }
 }
