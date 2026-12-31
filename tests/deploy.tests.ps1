@@ -236,6 +236,23 @@ Test 'plan and switch print the artifact path only with -Verbose or with a failu
     }
 }
 
+Test 'upgrade system prints the findings about the environment, and keeps its status' {
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Checkhealth = @{ Commands = @{ git = `$false; chezmoi = `$true; nvim = `$false; node = `$false; pwsh = `$false } }"
+    $quiet = Invoke-Vitra -Root $root -Arguments @('upgrade', 'system', '-Yes')
+    Assert-Success $quiet
+    Assert-NoMatch $quiet.Output '(?m)^ok |commands ' 'with one copy of the command'
+
+    # A second copy of a command, as an upgraded installer can leave it.
+    $second = Join-Path $root 'bin2'
+    New-Item -ItemType Directory -Path $second | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'bin\chezmoi.cmd') -Destination $second
+    $result = Invoke-Vitra -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment @{ Path = "$(Join-Path $root 'bin');$second;$env:Path" }
+    Assert-Success $result
+    Assert-Match $result.Output "(?m)^warn  commands  'chezmoi' is in more than one PATH directory"
+    Assert-NoMatch $result.Output '(?m)^ok ' 'after an upgrade'
+    Assert-NoMatch (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment @{ Path = "$(Join-Path $root 'bin');$second;$env:Path" }).Output 'more than one PATH directory' 'after a switch'
+}
+
 Test 'checkhealth reports a configuration that changed after the last switch' {
     $root = New-TestMachine -WithoutRoleModules
     Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))

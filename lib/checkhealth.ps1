@@ -256,10 +256,33 @@ function Get-VitraEnvironmentFindings {
 }
 
 # Print the findings. Return whether one of them is a problem.
+function Write-VitraFinding {
+    param($Finding)
+    $styles = @{ ok = 'Good'; note = 'Waits'; warn = 'Attention' }
+    Write-VitraLine -Text ('{0,-5}' -f $Finding.State) -Style $styles[$Finding.State] -Rest (' {0,-9} {1}' -f $Finding.Label, $Finding.Text)
+}
+
+# After upgrade system: an upgraded installer can add a PATH entry or a second
+# copy of a command. Print what the environment checks find, and nothing for a
+# healthy host. These checks ask WinGet nothing. The upgrade keeps its status.
+function Write-VitraUpgradeFindings {
+    param($Build)
+
+    try {
+        $findings = @(Get-VitraEnvironmentFindings $Build | Where-Object { $_.State -ne 'ok' })
+    } catch {
+        Write-Warning "The checks after the upgrade failed: $($_.Exception.Message)"
+        return
+    }
+
+    if ($findings.Count -eq 0) { return }
+    Write-VitraHeading 'After the upgrade'
+    foreach ($finding in $findings) { Write-VitraFinding $finding }
+}
+
 function Invoke-VitraCheckhealth {
     param([string]$CoreRoot, [string]$MachineRoot)
     $build = Invoke-VitraBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
-    $styles = @{ ok = 'Good'; note = 'Waits'; warn = 'Attention' }
     $problems = $false
 
     $checks = @(
@@ -276,7 +299,7 @@ function Invoke-VitraCheckhealth {
     foreach ($check in $checks) {
         foreach ($finding in (& $check)) {
             if ($finding.State -eq 'warn') { $problems = $true }
-            Write-VitraLine -Text ('{0,-5}' -f $finding.State) -Style $styles[$finding.State] -Rest (' {0,-9} {1}' -f $finding.Label, $finding.Text)
+            Write-VitraFinding $finding
         }
     }
 

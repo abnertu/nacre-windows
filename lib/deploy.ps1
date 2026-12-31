@@ -346,6 +346,7 @@ function Invoke-VitraSwitch {
 
         Invoke-VitraWithArtifact -Build $build -Body {
             Invoke-VitraConvergence -Build $build -Revision (Get-VitraRevision $MachineRoot) -Update:$Update -Yes:$Yes
+            if ($Update) { Write-VitraUpgradeFindings $build }
         }
     }
 }

@@ -17,6 +17,7 @@ A source archive is one line, with the number of its entries that differ.
 A home file that you edited on the host has the note `edited on this host since the last apply`. One from before Vitra has `on this host before Vitra`.
 `plan` lists and counts home files only when chezmoi is installed.
 `plan`, `switch` and `upgrade` print the path of the artifact only with `-Verbose`, or when the command fails.
+After a complete run, `upgrade system` prints the findings of `checkhealth` about the environment: `config`, `path`, `herdr`, `env` and `commands`. It prints nothing for a healthy host, and its exit status stays.
 `switch -Verbose` gives `--verbose` to `chezmoi apply`, which prints each change as a diff. That diff can show a secret too.
 It gives `--verbose-logs` to `winget configure`. WinGet then writes more to the files in its `Logs` directory.
 `switch` also corrects a wrong pinned version. [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
