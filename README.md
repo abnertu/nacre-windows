@@ -29,28 +29,28 @@ Each role installs [chezmoi](https://www.chezmoi.io/).
 Read [the install script](install.ps1). Then run it, also to upgrade:
 
 ```powershell
-irm https://github.com/abnertu/vitra/releases/latest/download/install.ps1 | iex
+irm https://raw.githubusercontent.com/abnertu/vitra/main/install.ps1 | iex
 ```
 
 | Checkout (`VITRA_DIR`, else `~/.config/vitra`) | Action |
 | --- | --- |
 | Holds `machine.psd1`, at its root or in `windows/` | Runs `upgrade self` for that machine. |
 | Absent or empty, `VITRA_REPO` set | Clones `VITRA_REPO`, then runs `upgrade self`. |
-| Absent or empty | Creates a machine repository from the release's template, then runs `upgrade self`. |
+| Absent or empty | Creates a machine repository from the template on `main`, then runs `upgrade self`. |
 
-The script warns when the machine's `vitra.ps1` differs from the release's template.
+The script warns when the machine's `vitra.ps1` differs from the template on `main`.
 Set `VITRA_YES=1` to switch without a question.
 Set up the credentials for a private `VITRA_REPO` first:
 
 ```powershell
-$env:VITRA_REPO = 'git@github.com:you/machines.git'; irm https://github.com/abnertu/vitra/releases/latest/download/install.ps1 | iex
+$env:VITRA_REPO = 'git@github.com:you/machines.git'; irm https://raw.githubusercontent.com/abnertu/vitra/main/install.ps1 | iex
 ```
 
 To start a machine repository by hand:
 
 1. Copy `templates/machine` into a Git repository.
 2. Edit `machine.psd1`. Remove each setting that you keep at its default.
-3. Pin the newest core release. This also plans and asks before it switches:
+3. Pin the newest core on `main`. This also plans and asks before it switches:
 
    ```powershell
    .\vitra.ps1 upgrade self

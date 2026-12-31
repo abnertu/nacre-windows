@@ -3,7 +3,7 @@
 $script:UpgradeArchive = $null
 $script:UpgradeRepo = 'abnertu/vitra'
 $script:OldRev = 'a' * 40
-$script:ReleaseRev = 'c' * 40
+$script:TagRev = 'c' * 40
 $script:MainRev = 'd' * 40
 $script:FeatureRev = 'e' * 40
 $script:PinnedRev = 'f' * 40
@@ -27,14 +27,12 @@ function New-UpgradeFixture {
     $repo = $script:UpgradeRepo
 
     $routes = @{
-        "/repos/$repo/releases/latest"                = '{"tag_name":"0.2.0"}'
-        "/repos/$repo/commits/0.2.0"                  = "{`"sha`":`"$script:ReleaseRev`"}"
-        "/repos/$repo/branches/main"                  = "{`"commit`":{`"sha`":`"$script:MainRev`"}}"
-        "/repos/$repo/branches/feature/x"             = "{`"commit`":{`"sha`":`"$script:FeatureRev`"}}"
-        "/repos/$repo/compare/0.2.0...$script:OldRev" = '{"status":"behind"}'
+        "/repos/$repo/commits/main"      = "{`"sha`":`"$script:MainRev`"}"
+        "/repos/$repo/commits/feature/x" = "{`"sha`":`"$script:FeatureRev`"}"
+        "/repos/$repo/commits/0.6.0"     = "{`"sha`":`"$script:TagRev`"}"
     }
 
-    foreach ($rev in @($script:OldRev, $script:ReleaseRev, $script:MainRev, $script:FeatureRev, $script:PinnedRev)) {
+    foreach ($rev in @($script:OldRev, $script:TagRev, $script:MainRev, $script:FeatureRev, $script:PinnedRev)) {
         $routes["/$repo/archive/$rev.tar.gz"] = $script:UpgradeArchive.Bytes
     }
 
@@ -74,22 +72,16 @@ function Assert-Deployed {
     }
 }
 
-function Test-HasRef {
-    param($Lock)
-    return [bool]$Lock.Core.PSObject.Properties['Ref']
-}
-
-Test 'upgrade self pins the newest release' {
+Test 'upgrade self follows main without a Ref' {
     $fixture = New-UpgradeFixture -Lock (Get-UpgradeLock)
 
     try {
         $result = Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes')
         Assert-Success $result
         $lock = Read-UpgradeLock $fixture
-        Assert-True ($lock.Core.Rev -eq $script:ReleaseRev) "Pinned $($lock.Core.Rev)."
+        Assert-True ($lock.Core.Rev -eq $script:MainRev) "Pinned $($lock.Core.Rev)."
         Assert-True ($lock.Core.Sha256 -eq $script:UpgradeArchive.Sha256) 'The pin does not hold the archive hash.'
-        Assert-True (-not (Test-HasRef $lock)) 'A release pin got a Ref.'
-        Assert-Match $result.Output ('aaaaaaaaaaaa -> cccccccccccc \(0\.2\.0\)')
+        Assert-Match $result.Output ('-> dddddddddddd \(main\)')
         Assert-Deployed $result
     } finally {
         Stop-TestWeb $fixture.Web
@@ -103,7 +95,7 @@ Test 'upgrade self pins a machine without a pin' {
         try {
             Assert-Success (Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes'))
             $lock = Read-UpgradeLock $fixture
-            Assert-True ($lock.Core.Rev -eq $script:ReleaseRev) "Pinned $($lock.Core.Rev)."
+            Assert-True ($lock.Core.Rev -eq $script:MainRev) "Pinned $($lock.Core.Rev)."
             if ($case.ContainsKey('Lock')) { Assert-True ([bool]$lock.PSObject.Properties['Sources']) 'Sources was dropped.' }
         } finally {
             Stop-TestWeb $fixture.Web
@@ -111,12 +103,14 @@ Test 'upgrade self pins a machine without a pin' {
     }
 }
 
-Test 'upgrade self follows and leaves a branch' {
+Test 'upgrade self follows a branch or a tag' {
     $cases = @(
         @{ Lock = (Get-UpgradeLock -Ref 'main'); Arguments = @(); Rev = $script:MainRev; Ref = 'main' }
         @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'main'); Rev = $script:MainRev; Ref = 'main' }
         @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'feature/x'); Rev = $script:FeatureRev; Ref = 'feature/x' }
-        @{ Lock = (Get-UpgradeLock -Rev $script:MainRev -Ref 'main'); Arguments = @('-Release'); Rev = $script:ReleaseRev; Ref = '' }
+        @{ Lock = (Get-UpgradeLock -Ref '0.6.0'); Arguments = @(); Rev = $script:TagRev; Ref = '0.6.0' }
+        @{ Lock = (Get-UpgradeLock -Ref 'main'); Arguments = @('-Ref', '0.6.0'); Rev = $script:TagRev; Ref = '0.6.0' }
+        @{ Lock = (Get-UpgradeLock -Ref '0.6.0'); Arguments = @('-Ref', 'main'); Rev = $script:MainRev; Ref = 'main' }
     )
 
     foreach ($case in $cases) {
@@ -127,13 +121,8 @@ Test 'upgrade self follows and leaves a branch' {
             Assert-Success $result
             $lock = Read-UpgradeLock $fixture
             Assert-True ($lock.Core.Rev -eq $case.Rev) "Pinned $($lock.Core.Rev), expected $($case.Rev)."
-
-            if ($case.Ref) {
-                Assert-True ($lock.Core.Ref -eq $case.Ref) "Ref is $($lock.Core.Ref)."
-                Assert-Match $result.Output ("-> $($case.Rev.Substring(0, 12)) \(" + [regex]::Escape($case.Ref) + '\)')
-            } else {
-                Assert-True (-not (Test-HasRef $lock)) '-Release kept a Ref.'
-            }
+            Assert-True ($lock.Core.Ref -eq $case.Ref) "Ref is $($lock.Core.Ref)."
+            Assert-Match $result.Output ("-> $($case.Rev.Substring(0, 12)) \(" + [regex]::Escape($case.Ref) + '\)')
         } finally {
             Stop-TestWeb $fixture.Web
         }
@@ -142,10 +131,9 @@ Test 'upgrade self follows and leaves a branch' {
 
 Test 'upgrade self pins one commit' {
     $cases = @(
-        @{ Lock = (Get-UpgradeLock -Ref 'main'); Arguments = @(); Ref = 'main' }
-        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'main'); Ref = 'main' }
-        @{ Lock = (Get-UpgradeLock -Ref 'main'); Arguments = @('-Release'); Ref = '' }
-        @{ Lock = (Get-UpgradeLock -Rev 'abc'); Arguments = @(); Ref = '' }
+        @{ Lock = (Get-UpgradeLock -Ref '0.6.0'); Arguments = @(); Ref = '0.6.0' }
+        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'feature/x'); Ref = 'feature/x' }
+        @{ Lock = (Get-UpgradeLock -Rev 'abc'); Arguments = @(); Ref = 'main' }
     )
 
     foreach ($case in $cases) {
@@ -155,43 +143,7 @@ Test 'upgrade self pins one commit' {
             Assert-Success (Invoke-Upgrade $fixture (@('upgrade', 'self', '-Yes', '-Rev', $script:PinnedRev) + $case.Arguments))
             $lock = Read-UpgradeLock $fixture
             Assert-True ($lock.Core.Rev -eq $script:PinnedRev) "Pinned $($lock.Core.Rev)."
-
-            if ($case.Ref) {
-                Assert-True ($lock.Core.Ref -eq $case.Ref) "Ref is $($lock.Core.Ref)."
-            } else {
-                Assert-True (-not (Test-HasRef $lock)) 'The pin kept a Ref.'
-            }
-        } finally {
-            Stop-TestWeb $fixture.Web
-        }
-    }
-}
-
-Test 'upgrade self refuses a downgrade' {
-    $cases = @(
-        @{ Status = '{"status":"ahead"}'; Pattern = 'is not behind the newest release 0\.2\.0 at c{40} \(GitHub: ahead\).*-Ref main.*-Release' }
-        @{ Status = '{"status":"diverged"}'; Pattern = '\(GitHub: diverged\)' }
-        @{ Status = $null; Pattern = 'was not found' }
-        @{ Status = 'no-release'; Pattern = 'has no release yet.*-Ref <branch>' }
-    )
-
-    foreach ($case in $cases) {
-        $fixture = New-UpgradeFixture -Lock (Get-UpgradeLock)
-
-        try {
-            $compare = "/repos/$script:UpgradeRepo/compare/0.2.0...$script:OldRev"
-
-            if ($case.Status -eq 'no-release') {
-                $fixture.Web.Routes.Remove("/repos/$script:UpgradeRepo/releases/latest")
-            } elseif ($null -eq $case.Status) {
-                $fixture.Web.Routes.Remove($compare)
-            } else {
-                $fixture.Web.Routes[$compare] = $case.Status
-            }
-
-            $before = Read-UpgradeLockBytes $fixture
-            Assert-Failure (Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes')) $case.Pattern
-            Assert-True ((Read-UpgradeLockBytes $fixture) -eq $before) 'A refused upgrade changed the lock.'
+            Assert-True ($lock.Core.Ref -eq $case.Ref) "Ref is $($lock.Core.Ref)."
         } finally {
             Stop-TestWeb $fixture.Web
         }
@@ -220,7 +172,7 @@ Test 'upgrade self verifies the cached core' {
 
     try {
         Assert-Success (Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes'))
-        $core = Join-Path $fixture.Root ("state\core\$script:ReleaseRev")
+        $core = Join-Path $fixture.Root ("state\core\$script:MainRev")
         Set-TestFile (Join-Path $core 'VERSION') "9.9.9`n"
 
         foreach ($command in @('plan', 'build')) {
@@ -229,7 +181,7 @@ Test 'upgrade self verifies the cached core' {
 
         Remove-Item -LiteralPath ($core + '.json') -Force
         $other = New-TestCoreArchive -Extra 'different'
-        $fixture.Web.Routes["/$script:UpgradeRepo/archive/$script:ReleaseRev.tar.gz"] = $other.Bytes
+        $fixture.Web.Routes["/$script:UpgradeRepo/archive/$script:MainRev.tar.gz"] = $other.Bytes
         Assert-Failure (Invoke-Upgrade $fixture @('plan')) 'checksum is'
     } finally {
         Stop-TestWeb $fixture.Web
@@ -262,7 +214,7 @@ Test 'upgrade self asks before switch' {
         try {
             $result = Invoke-UpgradeAnswer $fixture $case.Environment $case.InputText -Interactive:$case.Interactive
             Assert-Success $result
-            Assert-True ((Read-UpgradeLock $fixture).Core.Rev -eq $script:ReleaseRev) "$($case.Name): the new pin was not written."
+            Assert-True ((Read-UpgradeLock $fixture).Core.Rev -eq $script:MainRev) "$($case.Name): the new pin was not written."
             Assert-Deployed $result -WithoutSwitch:(-not $case.Switches)
             if (-not $case.Switches) { Assert-Match $result.Output 'Run: vitra switch' }
         } finally {
@@ -281,22 +233,22 @@ Test 'upgrade self keeps the other lock values' {
         $text = [IO.File]::ReadAllText((Join-Path $fixture.Machine 'vitra.lock.json'))
         Assert-True ($text.Contains($timestamp)) 'upgrade self rewrote a timestamp string.'
         $lock = Read-UpgradeLock $fixture
-        Assert-True ($lock.Core.Rev -eq $script:ReleaseRev) 'upgrade self did not write the new pin.'
+        Assert-True ($lock.Core.Rev -eq $script:MainRev) 'upgrade self did not write the new pin.'
         Assert-True ([bool]$lock.PSObject.Properties['Sources']) 'upgrade self dropped Sources.'
     } finally {
         Stop-TestWeb $fixture.Web
     }
 }
 
-Test 'upgrade self validates a branch and a commit' {
+Test 'upgrade self validates a ref and a commit' {
     $cases = @(
-        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', '..'); Pattern = 'not a valid branch name' }
-        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'a//b'); Pattern = 'not a valid branch name' }
-        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', '/a'); Pattern = 'not a valid branch name' }
-        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'a.lock/b'); Pattern = 'not a valid branch name' }
-        @{ Lock = (Get-UpgradeLock -Ref '..'); Arguments = @(); Pattern = "Core.Ref '\.\.' is not a valid branch name" }
+        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', '..'); Pattern = 'not a valid branch or tag name' }
+        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'a//b'); Pattern = 'not a valid branch or tag name' }
+        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', '/a'); Pattern = 'not a valid branch or tag name' }
+        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'a.lock/b'); Pattern = 'not a valid branch or tag name' }
+        @{ Lock = (Get-UpgradeLock -Ref '..'); Arguments = @(); Pattern = "Core.Ref '\.\.' is not a valid branch or tag name" }
         @{ Lock = (Get-UpgradeLock -Repo 'bad repo'); Arguments = @(); Pattern = 'not an owner/name repository' }
-        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'nope'); Pattern = "Branch 'nope' does not exist" }
+        @{ Lock = (Get-UpgradeLock); Arguments = @('-Ref', 'nope'); Pattern = "has no branch or tag 'nope'" }
         @{ Lock = (Get-UpgradeLock); Arguments = @('-Rev', 'abc'); Pattern = 'full 40-character commit' }
     )
 
@@ -333,7 +285,7 @@ Test 'upgrade self runs for another machine and rejects misplaced options' {
         Copy-Item -LiteralPath $fixture.Wrapper -Destination $copy
         $result = Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes', '-MachineRoot', $fixture.Machine) -Script $copy
         Assert-Success $result
-        Assert-True ((Read-UpgradeLock $fixture).Core.Rev -eq $script:ReleaseRev) 'The machine lock did not get the pin.'
+        Assert-True ((Read-UpgradeLock $fixture).Core.Rev -eq $script:MainRev) 'The machine lock did not get the pin.'
         Assert-True (-not (Test-Path -LiteralPath (Join-Path $elsewhere 'vitra.lock.json'))) 'The pin went beside the wrapper copy.'
         Assert-Deployed $result
 

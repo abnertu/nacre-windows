@@ -11,7 +11,7 @@ Deployment
                          installs each missing package, upgrades none
   upgrade system [-Yes]  switch, and upgrade each package without Version or Hold
   upgrade self [-Yes]    pin the newest core on the lock's channel, plan, then switch
-                         -Ref <branch> follows a branch, -Release the newest release
+                         -Ref <name> follows a branch, or pins a tag; default main
                          -Rev <commit> pins one commit and keeps the channel
   lock [<name>...]       pin sources, tools and modules, by default each enabled one
                          -Rev <ref> pins a source to a commit or a tool to a release tag

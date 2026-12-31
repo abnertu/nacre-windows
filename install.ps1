@@ -1,10 +1,10 @@
-# Install or upgrade Vitra. Run the newest release's copy:
-#   irm https://github.com/abnertu/vitra/releases/latest/download/install.ps1 | iex
+# Install or upgrade Vitra. Run the copy on main:
+#   irm https://raw.githubusercontent.com/abnertu/vitra/main/install.ps1 | iex
 #
 # Without a machine repository, it clones VITRA_REPO into the checkout, or
-# creates one from the release's template. Then it runs the release's
-# template wrapper: upgrade self for that machine, which pins the newest core
-# on the machine's channel, plans, asks and switches.
+# creates one from the template on main. Then it runs the template wrapper:
+# upgrade self for that machine, which pins the newest core on the machine's
+# channel, plans, asks and switches.
 #
 # Environment:
 #   VITRA_REPO  machine repository to clone into a new checkout
@@ -72,11 +72,9 @@
             throw "'$checkout' is not empty and holds no machine.psd1, in it or in windows/. Set VITRA_DIR to another checkout."
         }
 
-        # The newest release: its template wrapper runs upgrade self.
-        $latest = Invoke-GitHubJson $api "repos/$repo/releases/latest"
-        $tag = [string]$latest.tag_name
-        $commit = [string](Invoke-GitHubJson $api "repos/$repo/commits/$([Uri]::EscapeDataString($tag))").sha
-        if ($commit -notmatch '^[0-9a-f]{40}$') { throw "GitHub returned no commit for $repo $tag." }
+        # The template wrapper on main runs upgrade self.
+        $commit = [string](Invoke-GitHubJson $api "repos/$repo/commits/main").sha
+        if ($commit -notmatch '^[0-9a-f]{40}$') { throw "GitHub returned no commit for $repo main." }
         $temporary = Join-Path ([IO.Path]::GetTempPath()) ('vitra-install-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $temporary | Out-Null
         $archive = Join-Path $temporary 'core.tar.gz'
@@ -92,10 +90,10 @@
         # Git Bash puts the tar of GNU first on PATH, which reads 'C:' as a host.
         & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -xzf $archive -C $temporary
         if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
-        $release = @(Get-ChildItem -LiteralPath $temporary -Directory)
-        if ($release.Count -ne 1) { throw 'The release archive has no single top directory.' }
-        $template = Join-Path $release[0].FullName 'templates\machine'
-        Get-ChildItem -LiteralPath $release[0].FullName -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+        $core = @(Get-ChildItem -LiteralPath $temporary -Directory)
+        if ($core.Count -ne 1) { throw 'The core archive has no single top directory.' }
+        $template = Join-Path $core[0].FullName 'templates\machine'
+        Get-ChildItem -LiteralPath $core[0].FullName -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
 
         if (-not $machine) {
             if ($env:VITRA_REPO) {
@@ -105,7 +103,7 @@
                 $machine = Find-Machine $checkout
                 if (-not $machine) { throw "$env:VITRA_REPO holds no machine.psd1, at its root or in windows/." }
             } else {
-                Write-Host "Creating a machine repository from the $tag template in $checkout"
+                Write-Host "Creating a machine repository from the template in $checkout"
                 New-Item -ItemType Directory -Force -Path $checkout | Out-Null
                 Get-ChildItem -LiteralPath $template -Force | Copy-Item -Destination $checkout -Recurse
                 & git -C $checkout init --quiet
@@ -129,7 +127,7 @@
         $own = Join-Path $machine 'vitra.ps1'
 
         if (-not (Test-Path -LiteralPath $own) -or ([IO.File]::ReadAllText($own).Replace("`r`n", "`n") -ne [IO.File]::ReadAllText($wrapper).Replace("`r`n", "`n"))) {
-            Write-Warning "$own differs from the $tag template. Copy $repo/templates/machine/vitra.ps1 at $tag over it."
+            Write-Warning "$own differs from the template. Copy $repo/templates/machine/vitra.ps1 at $commit over it."
         }
 
         $policy = [string](Get-ExecutionPolicy)
@@ -156,7 +154,7 @@
             if ($process.ExitCode -ne 0) { throw "upgrade self failed with exit code $($process.ExitCode)." }
         }
 
-        Write-Host "Vitra $tag is ready in $machine."
+        Write-Host "Vitra is ready in $machine."
     } catch {
         Write-Error -ErrorRecord $_ -ErrorAction Continue
     } finally {

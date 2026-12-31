@@ -10,11 +10,9 @@ function New-InstallFixture {
     $repo = $script:InstallRepo
 
     $routes = @{
-        "/repos/$repo/releases/latest"             = '{"tag_name":"0.1.0"}'
-        "/repos/$repo/commits/0.1.0"               = "{`"sha`":`"$script:InstallRev`"}"
-        "/repos/$repo/compare/0.1.0...$('a' * 40)" = '{"status":"behind"}'
+        "/repos/$repo/commits/main"                = "{`"sha`":`"$script:InstallRev`"}"
         "/$repo/archive/$script:InstallRev.tar.gz" = $script:InstallArchive.Bytes
-        "/repos/$repo/branches/main"               = "{`"commit`":{`"sha`":`"$('d' * 40)`"}}"
+        "/repos/$repo/commits/0.6.0"               = "{`"sha`":`"$('d' * 40)`"}"
         "/$repo/archive/$('d' * 40).tar.gz"        = $script:InstallArchive.Bytes
     }
 
@@ -64,7 +62,7 @@ Test 'install clones the machine repository' {
             $machine = $fixture.Checkout
             if ($layout) { $machine = Join-Path $fixture.Checkout $layout }
             Assert-True (Test-Path -LiteralPath (Join-Path $fixture.Checkout '.git')) 'install did not clone.'
-            Assert-True ((Read-InstallLock $machine).Core.Rev -eq $script:InstallRev) "install did not pin the newest release in '$layout'."
+            Assert-True ((Read-InstallLock $machine).Core.Rev -eq $script:InstallRev) "install did not pin main in '$layout'."
             Assert-Match $result.Log 'winget configure -f'
         } finally {
             Stop-TestWeb $fixture.Web
@@ -77,13 +75,13 @@ Test 'install creates a machine from the template' {
 
     try {
         $result = Invoke-Install $fixture
-        Assert-Match $result.Output 'Creating a machine repository from the 0\.1\.0 template'
+        Assert-Match $result.Output 'Creating a machine repository from the template'
 
         foreach ($name in @('machine.psd1', 'vitra.ps1', '.gitattributes', '.git')) {
             Assert-True (Test-Path -LiteralPath (Join-Path $fixture.Checkout $name)) "The new machine has no $name."
         }
 
-        Assert-True ((Read-InstallLock $fixture.Checkout).Core.Rev -eq $script:InstallRev) 'install did not pin the newest release.'
+        Assert-True ((Read-InstallLock $fixture.Checkout).Core.Rev -eq $script:InstallRev) 'install did not pin main.'
     } finally {
         Stop-TestWeb $fixture.Web
     }
@@ -125,7 +123,7 @@ Test 'install upgrades an existing machine' {
     $cases = @(
         @{ Yes = '1'; Ref = ''; Rev = $script:InstallRev }
         @{ Yes = ''; Ref = ''; Rev = $script:InstallRev }
-        @{ Yes = '1'; Ref = 'main'; Rev = ('d' * 40); Repo = 'git@example.invalid:other.git' }
+        @{ Yes = '1'; Ref = '0.6.0'; Rev = ('d' * 40); Repo = 'git@example.invalid:other.git' }
     )
 
     foreach ($case in $cases) {
@@ -175,7 +173,7 @@ Test 'install warns about an outdated wrapper' {
             [IO.File]::WriteAllText((Join-Path $machine 'vitra.ps1'), $case.Wrapper)
             $result = Invoke-Install $fixture
             $flat = ($result.Output -replace '(?m)^\s*\|', '') -replace '\s+', ''
-            Assert-True (($flat -match 'differsfromthe0\.1\.0template') -eq $case.Warns) "Warning shown: $(-not $case.Warns). Output:`n$($result.Output)"
+            Assert-True (($flat -match 'differsfromthetemplate') -eq $case.Warns) "Warning shown: $(-not $case.Warns). Output:`n$($result.Output)"
             Assert-True ([IO.File]::ReadAllText((Join-Path $machine 'vitra.ps1')) -eq $case.Wrapper) 'install changed the machine wrapper.'
         } finally {
             Stop-TestWeb $fixture.Web

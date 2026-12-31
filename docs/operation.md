@@ -85,7 +85,7 @@ Each program and each configuration still works. The output gives the way to rem
 ## Upgrade the core
 
 `upgrade self` reads the channel from `Core.Ref` in `vitra.lock.json`.
-Without `Ref`, it follows the newest release and refuses a pin that is ahead of that release.
+`Ref` names a branch or a tag. Without `Ref`, it follows `main`. `-Ref <name>` changes the channel.
 
 1. It prints the old and the new revision.
 2. It runs `plan`.
@@ -98,7 +98,7 @@ Get the wrapper from one of these places:
 - `%LOCALAPPDATA%\vitra\core\<rev>\templates\machine\vitra.ps1`, after a run of the pinned core.
 - `https://raw.githubusercontent.com/abnertu/vitra/<rev>/templates/machine/vitra.ps1`.
 
-The [install script](../install.ps1) runs the newest release's template wrapper, so an old machine wrapper does not stop the upgrade.
+The [install script](../install.ps1) runs the template wrapper of `main`, so an old machine wrapper does not stop the upgrade.
 
 ## Ownership
 

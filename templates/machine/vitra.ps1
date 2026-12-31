@@ -5,8 +5,8 @@
 # '.\vitra.ps1 help' lists the commands. The core runs each command except
 # 'upgrade self', which this file runs.
 #
-# upgrade self pins the newest core on the lock's channel (Core.Ref: a branch,
-# or absent for the newest release), then plans, asks and switches under it.
+# upgrade self pins the newest core on the lock's channel (Core.Ref: a branch or
+# a tag, by default main), then plans, asks and switches under it.
 #
 # -OverrideCore <path> runs a local core checkout instead of the pin, to
 # preview core changes. Publish them, then adopt them with 'upgrade self'.
@@ -28,7 +28,6 @@ param(
     [string]$Version,
     [ValidateNotNullOrEmpty()]
     [string]$Ref,
-    [switch]$Release,
     [ValidateNotNullOrEmpty()]
     [string]$MachineRoot
 )
@@ -42,7 +41,7 @@ $ProgressPreference = 'SilentlyContinue'
 $upgradeSelf = $Command -eq 'upgrade' -and $Names.Count -gt 0 -and $Names[0] -eq 'self'
 
 if (-not $upgradeSelf) {
-    foreach ($name in @('Ref', 'Release', 'MachineRoot')) {
+    foreach ($name in @('Ref', 'MachineRoot')) {
         if ($PSBoundParameters.ContainsKey($name)) { throw "Usage: -$name applies only to 'upgrade self'." }
     }
 }
@@ -66,7 +65,7 @@ if (-not $state) { $state = Join-Path $env:LOCALAPPDATA 'vitra' }
 $cacheRoot = Join-Path $state 'core'
 
 function Invoke-GitHubJson {
-    param([string]$Path, [switch]$AllowMissing)
+    param([string]$Path)
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'vitra' }
 
@@ -75,7 +74,8 @@ function Invoke-GitHubJson {
     } catch {
         $code = $null
         if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-        if ($AllowMissing -and $code -eq 404) { return $null }
+        # GitHub answers 422 for an unknown branch or tag, and 404 for an unknown repository.
+        if (@(404, 422) -contains $code) { return $null }
         throw
     }
 
@@ -267,7 +267,7 @@ function Write-CorePin {
     }
 }
 
-function Test-BranchName {
+function Test-RefName {
     param([string]$Name)
 
     foreach ($segment in @($Name -split '/')) {
@@ -313,14 +313,13 @@ function Invoke-Core {
 function Invoke-UpgradeSelf {
     if ($Names.Count -ne 1) { throw "Usage: upgrade self takes no names: $($Names[1..($Names.Count - 1)] -join ' ')." }
     if ($OverrideCore) { throw 'Usage: upgrade self pins a published core; -OverrideCore only previews a local core.' }
-    if ($Version) { throw 'Usage: upgrade self takes -Rev, -Ref or -Release, not -Version.' }
-    if ($Ref -and $Release) { throw 'Usage: give -Ref <branch> or -Release, not both.' }
+    if ($Version) { throw 'Usage: upgrade self takes -Rev or -Ref, not -Version.' }
     if ($Rev -and $Rev -notmatch '^[0-9a-f]{40}$') { throw "-Rev must be a full 40-character commit, not '$Rev'." }
-    if ($Ref -and -not (Test-BranchName $Ref)) { throw "-Ref '$Ref' is not a valid branch name." }
+    if ($Ref -and -not (Test-RefName $Ref)) { throw "-Ref '$Ref' is not a valid branch or tag name." }
 
     $current = Get-CorePin
     $repo = $defaultRepo
-    $oldRef = ''
+    $oldRef = 'main'
 
     if ($null -ne $current) {
         if ($current.PSObject.Properties['Repo'] -and $current.Repo) { $repo = [string]$current.Repo }
@@ -328,39 +327,20 @@ function Invoke-UpgradeSelf {
     }
 
     if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw "The lock's Core.Repo '$repo' is not an owner/name repository." }
-    if ($oldRef -and -not (Test-BranchName $oldRef)) { throw "The lock's Core.Ref '$oldRef' is not a valid branch name." }
+    if (-not (Test-RefName $oldRef)) { throw "The lock's Core.Ref '$oldRef' is not a valid branch or tag name." }
 
     $newRef = $oldRef
     if ($Ref) { $newRef = $Ref }
-    if ($Release) { $newRef = '' }
-    $explicit = $Rev -or $Ref -or $Release
 
     if ($Rev) {
         $commit = $Rev
-        $label = $newRef
-    } elseif ($newRef) {
-        $branch = Invoke-GitHubJson "repos/$repo/branches/$(ConvertTo-UrlPath $newRef)" -AllowMissing
-        if ($null -eq $branch) { throw "Branch '$newRef' does not exist in $repo." }
-        $commit = [string]$branch.commit.sha
-        $label = $newRef
     } else {
-        $latest = Invoke-GitHubJson "repos/$repo/releases/latest" -AllowMissing
-        if ($null -eq $latest) { throw "$repo has no release yet. Run: .\vitra.ps1 upgrade self -Ref <branch>" }
-        $tag = [string]$latest.tag_name
-        $commit = [string](Invoke-GitHubJson "repos/$repo/commits/$(ConvertTo-UrlPath $tag)").sha
-        $label = $tag
-
-        if (-not $explicit -and $null -ne $current -and $current.Rev -ne $commit) {
-            $comparison = Invoke-GitHubJson "repos/$repo/compare/$(ConvertTo-UrlPath $tag)...$($current.Rev)" -AllowMissing
-            if ($null -eq $comparison) { throw "The pinned commit $($current.Rev) was not found in $repo. Run: .\vitra.ps1 upgrade self -Release" }
-
-            if (@('ahead', 'diverged') -contains [string]$comparison.status) {
-                throw "The pinned commit $($current.Rev) is not behind the newest release $tag at $commit (GitHub: $($comparison.status)). Run '.\vitra.ps1 upgrade self -Ref main' to follow main, or '.\vitra.ps1 upgrade self -Release' to pin $tag."
-            }
-        }
+        $found = Invoke-GitHubJson "repos/$repo/commits/$(ConvertTo-UrlPath $newRef)"
+        if ($null -eq $found) { throw "$repo has no branch or tag '$newRef'." }
+        $commit = [string]$found.sha
     }
 
-    if ($commit -notmatch '^[0-9a-f]{40}$') { throw "GitHub returned no commit for $repo at '$label'." }
+    if ($commit -notmatch '^[0-9a-f]{40}$') { throw "GitHub returned no commit for $repo at '$newRef'." }
 
     if ($null -ne $current -and $current.Rev -eq $commit -and $oldRef -eq $newRef) {
         $core = Get-CachedCore $current
@@ -374,16 +354,12 @@ function Invoke-UpgradeSelf {
             Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
         }
 
-        $pin = [ordered]@{ Repo = $repo }
-        if ($newRef) { $pin['Ref'] = $newRef }
-        $pin['Rev'] = $commit
-        $pin['Sha256'] = $sha
-        Write-CorePin $pin
+        Write-CorePin ([ordered]@{ Repo = $repo; Ref = $newRef; Rev = $commit; Sha256 = $sha })
     }
 
     $oldCommit = ''
     if ($null -ne $current) { $oldCommit = [string]$current.Rev }
-    Write-Host "Vitra: $(Format-Revision $oldCommit $oldRef) -> $(Format-Revision $commit $label)"
+    Write-Host "Vitra: $(Format-Revision $oldCommit $oldRef) -> $(Format-Revision $commit $newRef)"
 
     Invoke-Core -Core $core -CoreCommand 'plan'
     if ($script:ExitCode -ne 0) { return }

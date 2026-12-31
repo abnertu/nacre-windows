@@ -349,7 +349,9 @@ function Start-TestWeb {
                 $response = $context.Response
 
                 if ($null -eq $body) {
+                    # GitHub answers 422 for a commit, branch or tag that does not exist.
                     $response.StatusCode = 404
+                    if ($path -like '/repos/*/commits/*') { $response.StatusCode = 422 }
                     $bytes = [Text.Encoding]::UTF8.GetBytes('{"message":"Not Found"}')
                 } elseif ($body -is [byte[]]) {
                     $bytes = $body
