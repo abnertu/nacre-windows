@@ -169,7 +169,9 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-Match $result.Log 'winget list --id Fixture\.Unexported --exact --source winget'
     Assert-Match $result.Log 'winget export -o'
     Assert-NoMatch $result.Log 'winget (configure|upgrade)'
-    Assert-Match $result.Log 'chezmoi diff --no-pager'
+    # The diff shows the content of home files, so only -Verbose asks for it.
+    Assert-NoMatch $result.Log 'chezmoi diff'
+    Assert-Match (Invoke-Vitra -Root $root -Arguments @('plan', '-Verbose') -Environment $environment).Log 'chezmoi diff --no-pager'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'Plan recorded an artifact.'
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'

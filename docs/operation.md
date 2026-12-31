@@ -9,7 +9,8 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 3. Run `vitra switch`.
 4. Commit the change.
 
-`plan` prints one line for each resource that `switch` would change, and then the home diff of chezmoi. `vitra help` names the markers.
+`plan` prints one line for each resource that `switch` would change. `vitra help` names the markers.
+`plan -Verbose` adds the home diff of chezmoi. The diff shows the content of files on the host, so it can show a secret, such as a key in a profile.
 The last line counts the `+` and `~` lines as changes, and the `=` lines as unchanged.
 `switch` stops at a `!` line before it changes the host. `upgrade self` stops after such a plan and does not ask.
 A source archive is one line, with the number of its entries that differ.

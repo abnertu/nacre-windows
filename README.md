@@ -93,7 +93,7 @@ Preview the changes, then apply them:
 .\vitra.ps1 switch
 ```
 
-`plan` lists each package that is missing or has a wrong version, each module install and the home diff.
+`plan` lists each package that is missing or has a wrong version, each module install and each home file that differs.
 `switch` installs the packages, then the modules, then the home files.
 `switch` changes an installed package only when its version is not the declared `Version`. `upgrade system` also upgrades the others.
 `checkhealth` reports problems, and `packages` lists each package with its state.

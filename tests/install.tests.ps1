@@ -51,6 +51,19 @@ function Read-InstallLock {
 
 $script:TemplateWrapper = [IO.File]::ReadAllText((Join-Path $script:CoreRoot 'templates\machine\vitra.ps1'))
 
+Test 'install prints no user and no password of VITRA_REPO' {
+    $fixture = New-InstallFixture
+
+    try {
+        # Nothing listens on port 1, so the clone fails and each message names the URL.
+        $result = Invoke-Install $fixture @{ VITRA_REPO = 'https://fakeuser:fakesecret@127.0.0.1:1/machine.git' }
+        Assert-ErrorMatch $result.Output 'git clone https://127\.0\.0\.1:1/machine\.git failed'
+        Assert-NoMatch $result.Output 'fakeuser|fakesecret'
+    } finally {
+        Stop-TestWeb $fixture.Web
+    }
+}
+
 Test 'install clones the machine repository' {
     foreach ($layout in @('windows', '')) {
         $fixture = New-InstallFixture

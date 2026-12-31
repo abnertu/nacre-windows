@@ -281,7 +281,8 @@ function Show-VitraPlan {
         $status = Get-VitraHomeStatus $build
         if ($status.ExitCode -ne 0) { throw "'chezmoi status' failed with exit code $($status.ExitCode): $($status.Lines -join ' ')" }
         foreach ($change in (Get-VitraHomeChanges -Build $build -Status $status.Lines)) { Add-VitraChange $plan $change.Kind $change.Text }
-        Invoke-VitraNative -Command 'chezmoi' -Arguments (@('diff', '--no-pager') + (Get-VitraChezmoiArguments $build.Path))
+        # The diff prints the content of a file on the host, which can hold a secret.
+        if ($VerbosePreference -eq 'Continue') { Invoke-VitraNative -Command 'chezmoi' -Arguments (@('diff', '--no-pager') + (Get-VitraChezmoiArguments $build.Path)) }
     } else {
         Add-VitraChange $plan '-' 'home files: chezmoi is not installed yet, so the plan counts none. Switch installs it first.'
     }

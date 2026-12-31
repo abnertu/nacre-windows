@@ -9,7 +9,7 @@ The recording installs three packages and writes home files. Sandbox discards ea
 | 2 | [scene-2.tape](scene-2.tape) | 10x | `switch -Yes` installs the packages and applies the home files. |
 | 3 | [scene-3.tape](scene-3.tape) | 1x | `plan` reports no missing package. `Get-Content` shows one home file. |
 
-The first `plan` shows no home diff, because Sandbox has no chezmoi before the switch.
+The first `plan` lists no home file, because Sandbox has no chezmoi before the switch.
 
 ## Requirements
 

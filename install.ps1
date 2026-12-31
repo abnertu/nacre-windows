@@ -31,6 +31,12 @@
         return $null
     }
 
+    # A URL without its user and password, for a message.
+    function Hide-Credentials {
+        param([string]$Url)
+        return ($Url -replace '^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@', '$1')
+    }
+
     function Invoke-GitHubJson {
         param([string]$Api, [string]$Path)
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -97,11 +103,12 @@
 
         if (-not $machine) {
             if ($env:VITRA_REPO) {
-                Write-Host "Cloning $env:VITRA_REPO into $checkout"
+                $shown = Hide-Credentials $env:VITRA_REPO
+                Write-Host "Cloning $shown into $checkout"
                 & git clone --quiet $env:VITRA_REPO $checkout
-                if ($LASTEXITCODE -ne 0) { throw "git clone $env:VITRA_REPO failed with exit code $LASTEXITCODE." }
+                if ($LASTEXITCODE -ne 0) { throw "git clone $shown failed with exit code $LASTEXITCODE." }
                 $machine = Find-Machine $checkout
-                if (-not $machine) { throw "$env:VITRA_REPO holds no machine.psd1, at its root or in windows/." }
+                if (-not $machine) { throw "$shown holds no machine.psd1, at its root or in windows/." }
             } else {
                 Write-Host "Creating a machine repository from the template in $checkout"
                 New-Item -ItemType Directory -Force -Path $checkout | Out-Null
@@ -120,7 +127,7 @@
                 $origin = (@(& git -C $checkout config --get remote.origin.url) -join '').Trim()
             }
 
-            if ($origin -ne $env:VITRA_REPO) { Write-Warning "$checkout has origin '$origin', not VITRA_REPO '$env:VITRA_REPO'. Upgrading it." }
+            if ($origin -ne $env:VITRA_REPO) { Write-Warning "$checkout has origin '$(Hide-Credentials $origin)', not VITRA_REPO '$(Hide-Credentials $env:VITRA_REPO)'. Upgrading it." }
         }
 
         $wrapper = Join-Path $template 'vitra.ps1'
