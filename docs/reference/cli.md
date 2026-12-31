@@ -47,7 +47,9 @@ In uninstall, it deletes the state of Vitra.
 A command stops at an option that it does not use.
 -Verbose makes plan, switch and upgrade print the artifact path. A failure
 of these commands prints it too. In plan, -Verbose also lists each
-resource without a change, with =.
+resource without a change, with =. In switch and upgrade system, it
+reaches chezmoi, which then prints the diff of each home file, and
+WinGet, which then writes more to its log files.
 A failed command prints one line, vitra: and the message, to the error
 stream, and exits with 1. With -Verbose, the script stack follows.
 A line has a color only on a terminal. NO_COLOR, CI and TERM=dumb turn

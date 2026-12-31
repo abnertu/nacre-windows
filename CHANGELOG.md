@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Each download of `lock`, `switch` and `upgrade self` in the core has a time limit for the whole answer, and tries again after a lost connection or a busy server. A wrong name fails at once.
 - With `GITHUB_TOKEN` in the environment, the lookups at `api.github.com` send it, for the higher rate limit. A redirect to another host gets no token, and a refused token names the variable.
 - Ctrl+C stops a download within a second.
+- `switch -Verbose` and `upgrade system -Verbose` give `--verbose` to `chezmoi apply` and `--verbose-logs` to `winget configure`.
 - The last line of `plan` counts the changes, the unchanged resources and the conflicts, such as `Plan: 3 changes, 41 unchanged.` It replaces `Plan changes nothing.`
 - `plan -Verbose` also lists each resource without a change, with `=`.
 - A failed command prints one line, `vitra:` and its message, to the error stream. It printed the error view of PowerShell, with the source line of the core. With `-Verbose`, the script stack follows.

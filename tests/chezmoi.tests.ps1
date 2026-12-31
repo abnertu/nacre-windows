@@ -25,7 +25,10 @@ Test 'plan and switch agree with the pinned chezmoi about each home file' {
     Assert-NoMatch $plan.Output 'home target' 'for the directory above a home file'
     Assert-True (-not (Test-Path -LiteralPath $vimrc)) 'Plan wrote a home file.'
 
-    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
+    $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes', '-Verbose') -Environment $machine.Environment
+    Assert-Success $result
+    # With -Verbose, chezmoi prints each change as a diff.
+    Assert-Match $result.Output '(?m)^\+set number'
     Assert-True ((Read-TestText $vimrc) -ceq "set number`n") 'Switch did not write the home file.'
     $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $machine.Environment
     Assert-Match $plan.Output '(?m)^Plan: 0 changes, [1-9]\d* unchanged\.\r?$'

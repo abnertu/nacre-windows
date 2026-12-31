@@ -262,6 +262,8 @@ function Invoke-VitraPackageStage {
     $started = (Get-Date).ToUniversalTime()
     $arguments = @('configure', '-f', $document.Path, '--suppress-initial-details')
     if ($Yes) { $arguments += '--accept-configuration-agreements' }
+    # WinGet then writes more to its log files, not to the terminal.
+    if ($VerbosePreference -eq 'Continue') { $arguments += '--verbose-logs' }
     Invoke-VitraNative -Command 'winget' -Arguments $arguments -AllowFailure
     if ($script:VitraExitCode -eq $script:VitraWinGetAgreementDeclined) { return }
 

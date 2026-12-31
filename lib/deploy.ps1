@@ -446,6 +446,8 @@ function Invoke-VitraDeployment {
     }
 
     $apply = @('apply') + (Get-VitraChezmoiArguments $build.Path)
+    # chezmoi then prints each change as a diff, with the content of the files.
+    if ($VerbosePreference -eq 'Continue') { $apply += '--verbose' }
     # Interactive apply asks before it replaces a file that differs.
     if (-not $Yes) { $apply += '--interactive' }
     Invoke-VitraNative -Command 'chezmoi' -Arguments $apply
