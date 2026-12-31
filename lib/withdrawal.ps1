@@ -162,6 +162,13 @@ function Invoke-VitraWithdrawal {
     $remove = @($Withdrawals.Entries | Where-Object { $_.Delete })
     $record = Read-VitraWithdrawn
     if ($remove.Count -eq 0 -and $record.Pending.Count -eq 0) { return }
+    $homeRoot = Get-VitraHomeRoot
+
+    # An interrupted run can have deleted a file before it recorded the delete.
+    foreach ($entry in ($record.Pending | Where-Object { $_['Kind'] -eq 'file' })) {
+        $gone = -not (Test-Path -LiteralPath (Join-Path $homeRoot ($entry['Target'] -replace '/', '\')))
+        if ($gone -and $record.Deleted -notcontains $entry['Target']) { $record.Deleted += $entry['Target'] }
+    }
 
     $record.Pending = @($remove | ForEach-Object {
             if ($_.Kind -eq 'link') { @{ Kind = 'link'; Name = $_.Name; Target = $_.Target; Paths = @($_.Paths) } } else { @{ Kind = 'file'; Target = $_.Target; Hashes = @($_.Hashes) } }
@@ -184,8 +191,13 @@ function Invoke-VitraWithdrawal {
             if (Get-VitraLinkItem $entry.Full) { throw "The link '$($entry.Full)' is still there. Remove it, then switch again." }
             Write-VitraLine -Text 'Removed' -Style Good -Rest " the link '$($entry.Full)'. Its target stays."
         } else {
+            # The record first: a crash after the delete then loses no entry.
+            if ($record.Deleted -notcontains $entry.Target) {
+                $record.Deleted += $entry.Target
+                Write-VitraWithdrawn $record
+            }
+
             Remove-Item -LiteralPath $entry.Full -Force
-            if ($record.Deleted -notcontains $entry.Target) { $record.Deleted += $entry.Target }
             Write-VitraLine -Text 'Deleted' -Style Good -Rest " ~/$($entry.Target), which no declaration holds."
         }
     }

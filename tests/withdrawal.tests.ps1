@@ -51,6 +51,15 @@ Test 'a deleted home file comes back with the declaration, also after a failed r
     Assert-NoMatch (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')).Log 'apply --force' 'after an apply that succeeded'
 }
 
+Test 'a file that an interrupted withdrawal deleted comes back with the declaration' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\cut.txt' = "a`n" }
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
+    # The run stopped after the delete: the intent names the file, and no list of deleted files does.
+    Set-TestFile (Join-Path $root 'state\withdrawn.json') '{ "Pending": [ { "Kind": "file", "Target": ".config/fixture/cut.txt", "Hashes": [ "0" ] } ], "Deleted": [] }'
+    [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
+    Assert-Match (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')).Log 'chezmoi apply --force \S*cut\.txt '
+}
+
 Test 'a withdrawal goes on after an interruption, and keeps what it cannot check' {
     $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\late.txt' = "a`n" }
     Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
