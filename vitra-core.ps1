@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    Vitra: declare a Windows machine and converge it.
+    Vitra: declare a Windows machine and apply the declaration.
 .DESCRIPTION
     usage: vitra <command> [arguments] [-OverrideCore <path>]
 
     Deployment
       plan                   show what switch would change; changes nothing
-      switch [-Yes]          converge packages, then modules, then home files
+      switch [-Yes]          apply packages, then modules, then home files
                              installs each missing package, upgrades none
       upgrade system [-Yes]  switch, and upgrade each package without Version or Hold
       upgrade self [-Yes]    pin the newest core on the lock's channel, plan, then switch

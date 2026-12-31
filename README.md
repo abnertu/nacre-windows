@@ -12,8 +12,8 @@ The switch plays at 10x.
 
 - A machine repository declares only what differs from the defaults and its role.
 - `build` evaluates the machine into a static artifact: a WinGet DSC v3 document and a chezmoi source.
-- `plan` shows package drift, module installs and home changes. It changes nothing.
-- `switch` applies that artifact. It asks WinGet for the packages that differ, and evaluates no declaration again.
+- `plan` shows the packages that differ, the module installs and the home changes. It changes no package and no home file.
+- `switch` builds the artifact and applies it. It asks WinGet for the packages that differ, and gives only those to WinGet DSC.
 - Each target has one owner. WinGet DSC owns packages, and chezmoi owns home files.
 
 ## Install
@@ -84,7 +84,7 @@ Preview the changes, then apply them:
 .\vitra.ps1 switch
 ```
 
-`plan` lists each missing package, each module install and the home diff.
+`plan` lists each package that is missing or has a wrong version, each module install and the home diff.
 `switch` installs the packages, then the modules, then the home files.
 `switch` changes an installed package only when its version is not the declared `Version`. `upgrade system` also upgrades the others.
 `checkhealth` reports problems, and `packages` lists each package with its state.

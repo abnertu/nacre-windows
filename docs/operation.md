@@ -14,7 +14,7 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 `switch` also corrects a wrong pinned version. [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
 
 `switch` and `upgrade system` ask WinGet which packages differ, and give only those to WinGet DSC.
-When no package differs, WinGet DSC does not run, and the package stage needs about 10 s.
+When no package differs, WinGet DSC does not run, and the package stage needs 5 to 10 s.
 WinGet DSC needs about 9 s for each package that differs, and the time of its installer.
 When a WinGet query fails twice, WinGet DSC checks every declared package.
 The first run of WinGet DSC can install its processor.
