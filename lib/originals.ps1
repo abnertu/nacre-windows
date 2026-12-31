@@ -41,3 +41,24 @@ function Save-VitraOriginals {
 
     Write-VitraLine -Text 'Copied' -Style Attention -Rest " each home file that this switch replaces to '$directory': $(@($new | ForEach-Object { "~/$($_.Target)" }) -join ', ')"
 }
+
+# Whether a person can answer a question of chezmoi. The machine wrapper
+# decides the same way for its own questions.
+function Test-VitraCanAsk {
+    foreach ($argument in [Environment]::GetCommandLineArgs()) {
+        if ($argument -match '^-noni(n(t(e(r(a(c(t(i(v(e)?)?)?)?)?)?)?)?)?)?$') { return $false }
+    }
+
+    return ($env:VITRA_INTERACTIVE -eq '1' -or -not [Console]::IsInputRedirected)
+}
+
+# The declared home files that chezmoi asks about before it writes them: it
+# wrote them, and they changed or went since. Only --force avoids the question.
+function Get-VitraAskedFiles {
+    param($Build)
+    $status = Get-VitraHomeStatus $Build
+    if ($status.ExitCode -ne 0) { throw "'chezmoi status' failed with exit code $($status.ExitCode): $($status.Lines -join ' ')" }
+    $homeRoot = Get-VitraHomeRoot
+    $changed = @($status.Lines | Where-Object { $_ -match '^[MD][ADM] (.+)$' } | ForEach-Object { $Matches[1].Replace('\', '/').Trim('/') })
+    return @($Build.Receipt['Files'] | Where-Object { $changed -contains $_['Target'] } | ForEach-Object { Join-Path $homeRoot ($_['Target'] -replace '/', '\') })
+}

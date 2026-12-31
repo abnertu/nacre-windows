@@ -32,7 +32,7 @@ Test 'plan and switch agree with the pinned chezmoi about each home file' {
 
     Set-TestFile $vimrc "set number`nset ruler`n"
     $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $machine.Environment
-    Assert-Match $plan.Output '(?m)^~ home file ~/\.vimrc \(edited on this host since the last apply\)\r?$'
+    Assert-Match $plan.Output '(?m)^~ home file ~/\.vimrc \(edited on this host since the last apply; switch asks first, and switch -Yes keeps a copy'
     Assert-Match $plan.Output '(?m)^Plan: 1 change, '
 }
 
@@ -63,4 +63,23 @@ Test 'switch -Yes replaces a home file that was there before, and keeps its copy
     Assert-True ((Read-TestText $vimrc) -ceq "set number`n") 'Switch did not replace the file.'
     $copies = @(Get-ChildItem -LiteralPath (Join-Path $root 'state\originals') -Recurse -File -Force)
     Assert-True ($copies.Count -eq 1 -and (Read-TestText $copies[0].FullName) -ceq "mine`n") 'The copy is not the file from before.'
+}
+
+Test 'switch -Yes replaces an edited home file and writes a deleted one again' {
+    $machine = New-TestChezmoiMachine -HomeFiles @{ '.vimrc' = "set number`n"; '.config\fixture\went.txt' = "a`n" }
+    $root = $machine.Root
+    $vimrc = Join-Path $root 'home\.vimrc'
+    $went = Join-Path $root 'home\.config\fixture\went.txt'
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
+    Set-TestFile $vimrc "set number`nmine`n"
+    Remove-Item -LiteralPath $went
+
+    # chezmoi asks about both files. A run without a terminal cannot answer.
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('switch') -Environment $machine.Environment) 'home file ~/\.vimrc is not as Vitra made it'
+    Assert-True ((Read-TestText $vimrc) -ceq "set number`nmine`n") 'A stopped switch changed the file.'
+
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
+    Assert-True ((Read-TestText $vimrc) -ceq "set number`n" -and (Read-TestText $went) -ceq "a`n") 'Switch did not write the declared files.'
+    $copies = @(Get-ChildItem -LiteralPath (Join-Path $root 'state\originals') -Recurse -File -Force)
+    Assert-True ($copies.Count -eq 1 -and (Read-TestText $copies[0].FullName) -ceq "set number`nmine`n") 'The copy is not the edited file.'
 }

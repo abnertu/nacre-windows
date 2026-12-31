@@ -14,7 +14,7 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 The last line counts the `+` and `~` lines as changes, and the `=` lines as unchanged.
 `switch` stops at a `!` line before it changes the host. `upgrade self` stops after such a plan and does not ask.
 A source archive is one line, with the number of its entries that differ.
-A home file that you edited on the host has the note `edited on this host since the last apply`.
+A home file that you edited on the host has the note `edited on this host since the last apply`. One from before Vitra has `on this host before Vitra`.
 `plan` lists and counts home files only when chezmoi is installed.
 `plan`, `switch` and `upgrade` print the path of the artifact only with `-Verbose`, or when the command fails.
 `switch` also corrects a wrong pinned version. [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
@@ -58,7 +58,12 @@ WinGet does not list each program and cannot read each version. An unknown versi
 
 ## Copies of replaced home files
 
-`switch -Yes` asks no question. Before it changes the host, it copies each declared home file that the host has with another content, and that Vitra did not write that way.
+A declared home file can be on the host with a content that Vitra did not write: it was there before, or you edited it. `plan` says so in the line of the file.
+
+- `switch` in a terminal lets chezmoi ask before it replaces the file.
+- `switch` without a terminal stops before the first change, and names the file.
+- `switch -Yes` asks no question. It copies the file first, and then replaces it. It also writes a declared file again that you deleted.
+
 The copies go to `%LOCALAPPDATA%\vitra\originals\<time>\`, under the name of the target. `switch` prints the directory and the names, never the content.
 `switch` stops before the first change when it cannot write a copy.
 Vitra never deletes a copy, and `uninstall` keeps the directory. Delete it yourself.

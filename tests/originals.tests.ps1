@@ -33,7 +33,36 @@ Test 'switch -Yes changes nothing when it cannot write the copy' {
     # A file stands where the directory of the copies belongs.
     Set-TestFile (Join-Path $root 'state\originals') 'x'
     $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')
-    Assert-True ($result.ExitCode -ne 0) "Switch went on without the copy. Output:`n$($result.Output)"
+    Assert-Failure $result 'originals'
     Assert-NoMatch $result.Log 'winget configure|chezmoi apply'
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'state\pending.json'))) 'The switch started.'
+}
+
+Test 'switch without -Yes stops before the packages when nobody can answer chezmoi' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.vimrc' = "declared`n" }
+    Set-TestFile (Join-Path $root 'home\.vimrc') "mine`n"
+    $status = Join-Path $root 'status.txt'
+    Set-TestFile $status "MM .vimrc`n"
+    $environment = @{ VITRA_FAKE_CHEZMOI_STATUS = $status }
+
+    Assert-Match (Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment).Output '(?m)^~ home file ~/\.vimrc \(edited on this host since the last apply; switch asks first'
+    $result = Invoke-Vitra -Root $root -Arguments @('switch') -Environment $environment
+    Assert-Failure $result 'home file ~/\.vimrc is not as Vitra made it'
+    Assert-NoMatch $result.Log 'winget configure|chezmoi apply'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'state\pending.json'))) 'The switch started.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'state\originals'))) 'A switch without -Yes copied a file.'
+}
+
+Test 'switch -Yes answers chezmoi for each home file that changed or went' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.vimrc' = "declared`n"; '.config\fixture\went.txt' = "a`n"; '.config\fixture\same.txt' = "b`n" }
+    Set-TestFile (Join-Path $root 'home\.vimrc') "mine`n"
+    $status = Join-Path $root 'status.txt'
+    # chezmoi wrote all three. One changed since, one went, and one only has a new source.
+    Set-TestFile $status "MM .vimrc`nDA .config/fixture/went.txt`n M .config/fixture/same.txt`n"
+    $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment @{ VITRA_FAKE_CHEZMOI_STATUS = $status }
+    Assert-Success $result
+    $forced = @($result.Log -split "`n" | Where-Object { $_ -match 'chezmoi apply --force' })
+    Assert-True ($forced.Count -eq 1 -and $forced[0] -match '\.vimrc ' -and $forced[0] -match 'went\.txt ') "The forced apply is '$forced'."
+    Assert-NoMatch $forced[0] 'same\.txt' 'for a file that chezmoi replaces without a question'
+    Assert-True (@(Get-TestOriginals $root '.vimrc').Count -eq 1) 'Switch forced a file without its copy.'
 }

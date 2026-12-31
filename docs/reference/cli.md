@@ -40,7 +40,9 @@ Source
   help                   print this text
 
 -Yes accepts the WinGet configuration agreement and applies home files
-without a prompt. In upgrade self, it switches without a question.
+without a prompt. It first copies each home file that it replaces and
+that Vitra did not write, to the originals directory of the state.
+In upgrade self, it switches without a question.
 In uninstall, it deletes the state of Vitra.
 A command stops at an option that it does not use.
 -Verbose makes plan, switch and upgrade print the artifact path. A failure

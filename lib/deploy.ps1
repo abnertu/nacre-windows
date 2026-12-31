@@ -157,7 +157,7 @@ function Get-VitraHomeStatus {
 # what chezmoi wrote last. The second one tells what an apply does: A adds, M
 # changes, D deletes and R runs.
 function Get-VitraHomeChanges {
-    param($Build, [string[]]$Status)
+    param($Build, [string[]]$Status, [string[]]$Replaced = @())
     $differs = @{}
 
     foreach ($line in $Status) {
@@ -200,7 +200,10 @@ function Get-VitraHomeChanges {
 
         $entry = $differs[$key]
         $note = $notes[$entry.Apply]
-        if ($entry.Edited) { $note = ' (edited on this host since the last apply)' }
+        $asks = ''
+        if ($Replaced -contains $target) { $asks = '; switch asks first, and switch -Yes keeps a copy and replaces it' }
+        if ($asks) { $note = " (on this host before Vitra$asks)" }
+        if ($entry.Edited) { $note = " (edited on this host since the last apply$asks)" }
         @{ Kind = $kinds[$entry.Apply]; Text = "home file ~/$target$note" }
         $differs.Remove($key)
     }
@@ -280,7 +283,8 @@ function Show-VitraPlan {
     if (Test-VitraCommand 'chezmoi') {
         $status = Get-VitraHomeStatus $build
         if ($status.ExitCode -ne 0) { throw "'chezmoi status' failed with exit code $($status.ExitCode): $($status.Lines -join ' ')" }
-        foreach ($change in (Get-VitraHomeChanges -Build $build -Status $status.Lines)) { Add-VitraChange $plan $change.Kind $change.Text }
+        $replaced = @(Get-VitraReplacedFiles -Build $build -Withdrawals $withdrawals | ForEach-Object { $_.Target })
+        foreach ($change in (Get-VitraHomeChanges -Build $build -Status $status.Lines -Replaced $replaced)) { Add-VitraChange $plan $change.Kind $change.Text }
         # The diff prints the content of a file on the host, which can hold a secret.
         if ($VerbosePreference -eq 'Continue') { Invoke-VitraNative -Command 'chezmoi' -Arguments (@('diff', '--no-pager') + (Get-VitraChezmoiArguments $build.Path)) }
     } else {
@@ -293,11 +297,19 @@ function Show-VitraPlan {
 }
 
 function Assert-VitraSwitchPreflight {
-    param($Build, $ModuleState, $Withdrawals)
+    param($Build, $ModuleState, $Withdrawals, [switch]$Yes)
     $issues = (Get-VitraSourceIssues -Build $Build -WithdrawnLinks (Get-VitraWithdrawnLinks $Withdrawals)) + $ModuleState.Blocking
     $configHome = Get-VitraConfigHomeState $Build.Config
     if ($configHome.State -eq 'different') { $issues += "XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'. Change ConfigHome or the variable." }
     $issues += @(Get-VitraModulePolicyChanges $Build | Where-Object { $_.Blocking } | ForEach-Object { $_.Message })
+
+    # chezmoi asks before it replaces such a file. Without an answer it fails,
+    # and that failure would come after the package stage.
+    if (-not $Yes -and -not (Test-VitraCanAsk)) {
+        foreach ($file in (Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals)) {
+            $issues += "home file ~/$($file.Target) is not as Vitra made it, and nobody can answer the question of chezmoi. Run switch in a terminal, or add -Yes, which keeps a copy and replaces the file."
+        }
+    }
 
     if ($issues.Count -gt 0) {
         throw ("Switch changed nothing:" + [Environment]::NewLine + '  ' + ($issues -join ([Environment]::NewLine + '  ')))
@@ -324,7 +336,7 @@ function Invoke-VitraConvergence {
     param($Build, [string]$Revision, [switch]$Update, [switch]$Yes)
     $moduleState = Get-VitraModuleState $build
     $withdrawals = Get-VitraWithdrawals $build
-    Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState -Withdrawals $withdrawals
+    Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState -Withdrawals $withdrawals -Yes:$Yes
 
     if (-not $moduleState.Documents) {
         Invoke-VitraDeployment -Build $build -ModuleState $moduleState -Withdrawals $withdrawals -Revision $revision -Update:$Update -Yes:$Yes
@@ -337,7 +349,7 @@ function Invoke-VitraConvergence {
 
     Invoke-VitraLocked -MutexKind 'modules' -MutexPath $documents -MutexBody {
         $moduleState = Get-VitraModuleState $build
-        Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState -Withdrawals $withdrawals
+        Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState -Withdrawals $withdrawals -Yes:$Yes
 
         if (-not [string]::Equals($moduleState.Documents.TrimEnd('\'), $documents, [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Switch changed nothing: the Documents directory changed during preflight. Run switch again.'
@@ -391,8 +403,15 @@ function Invoke-VitraDeployment {
 
     Set-VitraSourceLinks $build
     Restore-VitraWithdrawn $build
+
     # A file can have changed during the package stage.
-    if ($Yes) { Save-VitraOriginals -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals }
+    if ($Yes) {
+        Save-VitraOriginals -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals
+        # -Yes answers each question of chezmoi with yes. The copies are there.
+        $asked = @(Get-VitraAskedFiles $Build)
+        if ($asked.Count -gt 0) { Invoke-VitraNative -Command 'chezmoi' -Arguments (@('apply', '--force') + $asked + (Get-VitraChezmoiArguments $build.Path)) }
+    }
+
     $apply = @('apply') + (Get-VitraChezmoiArguments $build.Path)
     # Interactive apply asks before it replaces a file that differs.
     if (-not $Yes) { $apply += '--interactive' }
