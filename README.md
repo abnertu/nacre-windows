@@ -1,8 +1,17 @@
+<!-- Markdown has no centered block and no image width. -->
+<!-- rumdl-disable MD033 MD041 -->
+<div align="center">
+
+<img src="docs/assets/mascot.svg" width="120" alt="The mascot of Vitra, an animal of window glass">
+
 # Vitra
 
 Declare an existing Windows machine in one PowerShell data file.
 
 [![Validate](https://github.com/abnertu/vitra/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/abnertu/vitra/actions/workflows/validate.yml?query=branch%3Amain) [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-blue)](https://microsoft.com/PowerShell)
+
+</div>
+<!-- rumdl-enable MD033 MD041 -->
 
 ![A plan with three missing packages, a switch that installs them, and a plan with no missing package](docs/assets/demo.gif)
 
