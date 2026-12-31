@@ -1,7 +1,7 @@
 # Each PowerShell edition stores its own persistent execution policy.
 Set-StrictMode -Version Latest
 
-$script:NwExecutionPolicyProbe = {
+$script:VitraExecutionPolicyProbe = {
     param([switch]$Apply)
 
     # The caller clears the transient policy in this child process.
@@ -21,7 +21,7 @@ $script:NwExecutionPolicyProbe = {
     return 'Changed'
 }
 
-function Get-NwPolicyExecutable {
+function Get-VitraPolicyExecutable {
     param([string]$Edition)
 
     if ($Edition -eq 'Desktop') {
@@ -41,12 +41,12 @@ function Get-NwPolicyExecutable {
     }
 }
 
-function Invoke-NwPolicyProbe {
+function Invoke-VitraPolicyProbe {
     param([string]$Edition, [string]$Executable, [switch]$Apply)
 
     # Run inline because Restricted prevents executing a script file.
     $command = '$ErrorActionPreference = ''Stop''; $ProgressPreference = ''SilentlyContinue''; $env:PSExecutionPolicyPreference = $null; & {' +
-    $script:NwExecutionPolicyProbe.ToString() + '}'
+    $script:VitraExecutionPolicyProbe.ToString() + '}'
 
     if ($Apply) { $command += ' -Apply' }
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
@@ -65,40 +65,40 @@ function Invoke-NwPolicyProbe {
     return $output[0]
 }
 
-function Get-NwPolicyBlocker {
+function Get-VitraPolicyBlocker {
     param([string]$Edition, [string]$Scope)
     return "PowerShell $Edition Group Policy ($Scope) is Restricted. Contact the policy administrator before installing modules."
 }
 
-function Get-NwModulePolicyChanges {
+function Get-VitraModulePolicyChanges {
     param($Build)
-    if ((Test-NwAlternateHome) -or $Build.Modules.Count -eq 0) { return }
+    if ((Test-VitraAlternateHome) -or $Build.Modules.Count -eq 0) { return }
 
     $editions = @($Build.Modules.Values | ForEach-Object { $_['Editions'] })
 
     foreach ($edition in @('Desktop', 'Core')) {
         if ($edition -notin $editions) { continue }
-        $executable = Get-NwPolicyExecutable $edition
+        $executable = Get-VitraPolicyExecutable $edition
         if (-not $executable) { continue }
-        $status = Invoke-NwPolicyProbe -Edition $edition -Executable $executable
+        $status = Invoke-VitraPolicyProbe -Edition $edition -Executable $executable
         if ($status -eq 'Current') { continue }
 
         $blocking = $status -ne 'Change'
         $message = "Switch sets the PowerShell $edition CurrentUser execution policy to RemoteSigned."
-        if ($blocking) { $message = Get-NwPolicyBlocker -Edition $edition -Scope $status }
+        if ($blocking) { $message = Get-VitraPolicyBlocker -Edition $edition -Scope $status }
         @{ Edition = $edition; Executable = $executable; Blocking = $blocking; Message = $message }
     }
 }
 
-function Set-NwModulePolicies {
+function Set-VitraModulePolicies {
     param($Build)
-    $changes = @(Get-NwModulePolicyChanges $Build)
+    $changes = @(Get-VitraModulePolicyChanges $Build)
     $blockers = @($changes | Where-Object { $_.Blocking } | ForEach-Object { $_.Message })
     if ($blockers.Count -gt 0) { throw ($blockers -join "`n") }
 
     foreach ($change in $changes) {
-        $status = Invoke-NwPolicyProbe -Edition $change.Edition -Executable $change.Executable -Apply
-        if ($status -in @('MachinePolicy', 'UserPolicy')) { throw (Get-NwPolicyBlocker -Edition $change.Edition -Scope $status) }
+        $status = Invoke-VitraPolicyProbe -Edition $change.Edition -Executable $change.Executable -Apply
+        if ($status -in @('MachinePolicy', 'UserPolicy')) { throw (Get-VitraPolicyBlocker -Edition $change.Edition -Scope $status) }
         if ($status -eq 'Changed') { Write-Host "Set the PowerShell $($change.Edition) CurrentUser execution policy to RemoteSigned." }
     }
 }

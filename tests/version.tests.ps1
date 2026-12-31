@@ -5,18 +5,18 @@
 
 function Test-RangeText {
     param([string]$Range, [string]$Version)
-    return (Test-NwVersionInRange (ConvertTo-NwVersion $Version) (ConvertTo-NwVersionRange $Range))
+    return (Test-VitraVersionInRange (ConvertTo-VitraVersion $Version) (ConvertTo-VitraVersionRange $Range))
 }
 
 Test 'versions of 2 to 4 parts compare with missing parts as 0' {
-    Assert-True ((ConvertTo-NwVersion '2.4') -eq (ConvertTo-NwVersion '2.4.0.0')) '2.4 differs from 2.4.0.0.'
-    Assert-True ((ConvertTo-NwVersion '2.10') -gt (ConvertTo-NwVersion '2.9.9')) '2.10 is not above 2.9.9.'
+    Assert-True ((ConvertTo-VitraVersion '2.4') -eq (ConvertTo-VitraVersion '2.4.0.0')) '2.4 differs from 2.4.0.0.'
+    Assert-True ((ConvertTo-VitraVersion '2.10') -gt (ConvertTo-VitraVersion '2.9.9')) '2.10 is not above 2.9.9.'
 
-    Assert-True ((ConvertTo-NwVersion '2147483647.0').Major -eq [int]::MaxValue) 'The largest version part was rejected.'
+    Assert-True ((ConvertTo-VitraVersion '2147483647.0').Major -eq [int]::MaxValue) 'The largest version part was rejected.'
 
     foreach ($text in @('2', '2.4.0.0.1', '2.4.0-beta0', '2.*', '2147483648.0', ' 2.4', 'v2.4', ('2.4' + [char]10), ([string][char]0x0662 + '.4'))) {
         $failed = $false
-        try { ConvertTo-NwVersion $text | Out-Null } catch { $failed = $true }
+        try { ConvertTo-VitraVersion $text | Out-Null } catch { $failed = $true }
         Assert-True $failed "'$text' was accepted as a version."
     }
 }
@@ -50,7 +50,7 @@ Test 'NuGet ranges accept each form and reject the others' {
 
     foreach ($range in $invalid) {
         $failed = $false
-        try { ConvertTo-NwVersionRange $range | Out-Null } catch { $failed = $true }
+        try { ConvertTo-VitraVersionRange $range | Out-Null } catch { $failed = $true }
         Assert-True $failed "'$range' was accepted as a range."
     }
 }
@@ -65,8 +65,8 @@ Test 'range intersection finds a common version or none' {
     )
 
     foreach ($case in $cases) {
-        [System.Collections.IDictionary[]]$ranges = @($case.Ranges | ForEach-Object { ConvertTo-NwVersionRange $_ })
-        $common = Test-NwRangeIntersection $ranges
+        [System.Collections.IDictionary[]]$ranges = @($case.Ranges | ForEach-Object { ConvertTo-VitraVersionRange $_ })
+        $common = Test-VitraRangeIntersection $ranges
         Assert-True ($common -eq $case.Common) "Intersection of $($case.Ranges -join ' and ') is $common."
     }
 }

@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 
 # Key -> @{ Id; Version } of two exports: $Present has each package, and
 # $Known only those with a version that WinGet can read.
-function Join-NwPackageVersions {
+function Join-VitraPackageVersions {
     param([System.Collections.IDictionary]$Present, [System.Collections.IDictionary]$Known)
     $packages = @{}
 
@@ -23,7 +23,7 @@ function Join-NwPackageVersions {
 # package that it worked on. Export does not match each installed package, so for these packages only
 # the state tells whether the package was absent. For each other package an
 # unknown version is no change, because the source can stop to offer a version.
-function Compare-NwPackageVersions {
+function Compare-VitraPackageVersions {
     param([System.Collections.IDictionary]$Before, [System.Collections.IDictionary]$After, [System.Collections.IDictionary]$States)
     $changes = @{}
 
@@ -39,39 +39,39 @@ function Compare-NwPackageVersions {
         $changes[$package.Id] = @{ Id = $package.Id; Old = $old; New = $new }
     }
 
-    return , @(Get-NwSortedKeys $changes | ForEach-Object { $changes[$_] })
+    return , @(Get-VitraSortedKeys $changes | ForEach-Object { $changes[$_] })
 }
 
-function Save-NwPackageChanges {
+function Save-VitraPackageChanges {
     param([datetime]$Started, [object[]]$Packages, [System.Collections.IDictionary]$Before)
-    $present = Invoke-NwWinGetQuery { Get-NwWinGetExport }
-    $known = Invoke-NwWinGetQuery { Get-NwWinGetExport -IncludeVersions }
-    $after = Join-NwPackageVersions -Present $present -Known $known
+    $present = Invoke-VitraWinGetQuery { Get-VitraWinGetExport }
+    $known = Invoke-VitraWinGetQuery { Get-VitraWinGetExport -IncludeVersions }
+    $after = Join-VitraPackageVersions -Present $present -Known $known
 
     # Export does not match each package that the stage installed.
     foreach ($package in $Packages) {
         if ($package.State -ne 'missing' -or $after.ContainsKey($package.Key)) { continue }
 
         try {
-            if (Invoke-NwWinGetQuery { Test-NwWinGetInstalled -Id $package.Id -Source $package.Source }) { $after[$package.Key] = @{ Id = $package.Id; Version = 'unknown' } }
+            if (Invoke-VitraWinGetQuery { Test-VitraWinGetInstalled -Id $package.Id -Source $package.Source }) { $after[$package.Key] = @{ Id = $package.Id; Version = 'unknown' } }
         } catch {
-            Write-Warning "nacre changes will not show $($package.Id): $($_.Exception.Message)"
+            Write-Warning "vitra changes will not show $($package.Id): $($_.Exception.Message)"
         }
     }
 
     $states = @{}
     foreach ($package in $Packages) { $states[$package.Key] = $package.State }
-    $changes = Compare-NwPackageVersions -Before $Before -After $after -States $states
+    $changes = Compare-VitraPackageVersions -Before $Before -After $after -States $states
     if ($changes.Count -eq 0) { return }
-    $path = Join-Path (Join-Path (Get-NwStateRoot) 'changes') ($Started.ToString('yyyyMMddTHHmmssfff', [Globalization.CultureInfo]::InvariantCulture) + '.json')
-    Write-NwRecord $path @{ Started = $Started.ToString('o'); Packages = $changes }
+    $path = Join-Path (Join-Path (Get-VitraStateRoot) 'changes') ($Started.ToString('yyyyMMddTHHmmssfff', [Globalization.CultureInfo]::InvariantCulture) + '.json')
+    Write-VitraRecord $path @{ Started = $Started.ToString('o'); Packages = $changes }
 }
 
 # Print the changes of the newest recorded run, or of each run since a time.
-function Invoke-NwChanges {
+function Invoke-VitraChanges {
     param([string[]]$Names = @())
-    $records = Read-NwRecords -Directory (Join-Path (Get-NwStateRoot) 'changes') -Keys 'Started', 'Packages'
-    $runs = @(Get-NwSortedKeys $records | ForEach-Object { $records[$_] })
+    $records = Read-VitraRecords -Directory (Join-Path (Get-VitraStateRoot) 'changes') -Keys 'Started', 'Packages'
+    $runs = @(Get-VitraSortedKeys $records | ForEach-Object { $records[$_] })
     $culture = [Globalization.CultureInfo]::InvariantCulture
 
     if ($Names.Count -gt 0) {
@@ -87,7 +87,7 @@ function Invoke-NwChanges {
     if ($runs.Count -eq 0) { Write-Host 'No recorded package change.' }
 
     foreach ($run in $runs) {
-        Write-Host (Format-NwTime $run['Started']) -ForegroundColor Cyan
+        Write-Host (Format-VitraTime $run['Started']) -ForegroundColor Cyan
 
         foreach ($package in $run['Packages']) {
             if (-not $package['Old']) {

@@ -9,12 +9,12 @@ Load order does not set precedence.
 The [setting reference](reference/settings.md) describes each setting with its type and default.
 The [package reference](reference/packages.md) lists the content of each role.
 
-`machine.psd1` holds constants only. nacre-windows rejects an unknown setting and a value of the wrong type.
+`machine.psd1` holds constants only. Vitra rejects an unknown setting and a value of the wrong type.
 [The machine template](../templates/machine/machine.psd1) shows an example of each setting.
 
 ## Packages
 
-The roles follow the packages of [nacre](https://github.com/abnertu/nacre), so a Windows and an Arch machine offer nearly the same programs.
+The roles follow the packages of [Forma](https://github.com/abnertu/forma), so a Windows and an Arch machine offer nearly the same programs.
 A program without a Windows version has a substitute, such as WezTerm for Ghostty.
 
 ```powershell
@@ -29,7 +29,7 @@ Packages = @{
 - Withdraw a package that another installer owns, such as scoop or the installer of the vendor. WinGet does not always find that copy, and then installs a second one.
 - Some installers ask for elevation, such as those of 7-Zip, mpv and Tailscale.
 - `LizardByte.Sunshine` and `Tailscale.Tailscale` install a service. Withdraw them on a machine that does not need one.
-- `nacre packages` shows the owner, the state and the version of each package.
+- `vitra packages` shows the owner, the state and the version of each package.
 
 ## Home files
 
@@ -39,7 +39,7 @@ Build gives each file its chezmoi source name.
 
 - Each target has one owner. To replace a core file, withdraw it in `Files` and add your file.
 - Declare static files only. A name that looks like a chezmoi attribute, such as `run_x` or `x.tmpl`, stays a literal file name.
-- nacre-windows rejects links and `.chezmoi*` files.
+- Vitra rejects links and `.chezmoi*` files.
 - A machine `home/` directory is an error. Move its files to `files/` under their target names.
 - A home file cannot be inside a source directory.
 - Put personal PowerShell code in `.config/powershell/profile.d/*.ps1`. The core profile loads it.
@@ -50,16 +50,16 @@ Add this line to `$PROFILE.CurrentUserCurrentHost` of each PowerShell host:
 . (Join-Path $HOME '.config/powershell/profile.ps1')
 ```
 
-That profile defines the `nacre` function.
+That profile defines the `vitra` function.
 In a checkout, the machine is the directory itself or its `windows/` subdirectory, whichever holds `machine.psd1`.
 
 ## Sources
 
 A source is a config directory from one GitHub commit.
 
-- `sources.lock.json` pins the core defaults. `nacre-windows.lock.json` in the machine repository wins over them.
+- `sources.lock.json` pins the core defaults. `vitra.lock.json` in the machine repository wins over them.
 - The source name `core` is reserved. Rename any source that uses it, including its lock and Development entries.
-- A source with another `Repo` needs a machine pin: run `.\nacre.ps1 lock <Source>`.
+- A source with another `Repo` needs a machine pin: run `.\vitra.ps1 lock <Source>`.
 
 chezmoi removes each other file in the directory of a source, such as a `.git` directory.
 
@@ -131,7 +131,7 @@ A module name is not a Windows device name, such as `CON`, and not `core`.
 - `RequireLicenseAcceptance`: the license flag of the package.
 - `Dependencies`: the version ranges of each dependency.
 
-`sources.lock.json` pins the core defaults. `nacre-windows.lock.json` wins over them for the same module.
+`sources.lock.json` pins the core defaults. `vitra.lock.json` wins over them for the same module.
 `lock` stops and keeps the lock file when a new pin is outside a dependency range.
 Pin one of the two modules with `-Version`.
 

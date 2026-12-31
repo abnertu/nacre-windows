@@ -186,7 +186,7 @@ function Format-BlankLines {
     return (($output -join "`n") + "`n")
 }
 
-function Format-NwScript {
+function Format-VitraScript {
     param([string]$Text)
     $text = $Text.Replace("`r`n", "`n")
     $text = Invoke-Formatter -ScriptDefinition $text -Settings $settings
@@ -204,7 +204,7 @@ $encoding = New-Object System.Text.UTF8Encoding($false)
 
 foreach ($file in $files) {
     $original = [System.IO.File]::ReadAllText($file.FullName)
-    $formatted = Format-NwScript $original
+    $formatted = Format-VitraScript $original
     if ($formatted -ceq $original) { continue }
     $relative = $file.FullName.Substring($root.Length + 1)
     $unformatted += $relative

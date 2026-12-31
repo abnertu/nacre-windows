@@ -22,7 +22,7 @@ $ProgressPreference = 'SilentlyContinue'
 $pin = (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'tools.psd1'))[$Name]
 if (-not $pin) { throw "tools.psd1 has no '$Name'." }
 
-$directory = Join-Path ([IO.Path]::GetTempPath()) "nacre-windows-tools-$($pin.Sha256)"
+$directory = Join-Path ([IO.Path]::GetTempPath()) "vitra-tools-$($pin.Sha256)"
 $program = Join-Path $directory "$Name.exe"
 
 if (-not (Test-Path -LiteralPath $program)) {

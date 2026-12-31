@@ -54,7 +54,7 @@ It also sets the display language to English. Then [record.ps1](record.ps1) does
 2. It checks each tape against the story in `record.ps1`.
 3. It writes the WinGet settings: `logging.level` is `verbose`, and `network.downloader` is `wininet`.
 4. It copies `templates/machine` into a new Git repository and declares the demo machine.
-5. It runs `.\nacre.ps1 upgrade self -Rev <commit>` without a console, and commits the lock.
+5. It runs `.\vitra.ps1 upgrade self -Rev <commit>` without a console, and commits the lock.
 6. It runs [bootstrap.ps1](bootstrap.ps1) on the `configuration.winget` of the demo artifact. This initializes the WinGet DSC processor.
 7. It runs each tape in VHS. Each tape is a new shell, as a new terminal is.
 8. It joins the three scene GIFs with ffmpeg, and reads the host state.

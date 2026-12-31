@@ -6,18 +6,18 @@ if (Get-Module PSReadLine) {
     Set-PSReadLineOption -PredictionSource None -Colors @{ Parameter = "`e[39m"; Operator = "`e[39m" }
 }
 
-$global:NwDemoStatus = $env:NW_DEMO_STATUS
-$global:NwDemoLast = 1
+$global:VitraDemoStatus = $env:VITRA_DEMO_STATUS
+$global:VitraDemoLast = 1
 $last = Get-History -Count 1
-if ($last) { $global:NwDemoLast = $last.Id + 1 }
+if ($last) { $global:VitraDemoLast = $last.Id + 1 }
 
 function global:prompt {
     $ok = $?
     $code = $global:LASTEXITCODE
     $item = Get-History -Count 1
 
-    if ($item -and $item.Id -gt $global:NwDemoLast) {
-        $global:NwDemoLast = $item.Id
+    if ($item -and $item.Id -gt $global:VitraDemoLast) {
+        $global:VitraDemoLast = $item.Id
         $status = 0
 
         if ($code) {
@@ -26,7 +26,7 @@ function global:prompt {
             $status = 1
         }
 
-        if ($global:NwDemoStatus) { [IO.File]::AppendAllText($global:NwDemoStatus, "$($item.CommandLine)`t$status`n") }
+        if ($global:VitraDemoStatus) { [IO.File]::AppendAllText($global:VitraDemoStatus, "$($item.CommandLine)`t$status`n") }
     }
 
     $global:LASTEXITCODE = 0
@@ -34,10 +34,10 @@ function global:prompt {
 }
 
 # The hidden last line of each tape. Its own status is not recorded.
-function global:Stop-NwDemoSession {
-    $global:NwDemoStatus = $null
+function global:Stop-VitraDemoSession {
+    $global:VitraDemoStatus = $null
     Stop-Transcript | Out-Null
 }
 
-Start-Transcript -LiteralPath $env:NW_DEMO_TRANSCRIPT -Append -UseMinimalHeader | Out-Null
+Start-Transcript -LiteralPath $env:VITRA_DEMO_TRANSCRIPT -Append -UseMinimalHeader | Out-Null
 if (-not [Console]::IsOutputRedirected) { Clear-Host }

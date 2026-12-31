@@ -2,11 +2,11 @@
 # core commands. No package installer owns that directory.
 Set-StrictMode -Version Latest
 
-$script:NwUserBin = '.local/bin'
+$script:VitraUserBin = '.local/bin'
 
 # [Environment] expands each %VAR% in a value that it reads and loses the
 # expandable type in a value that it writes, so use the registry.
-function Get-NwUserPath {
+function Get-VitraUserPath {
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
     if (-not $key) { return '' }
 
@@ -17,7 +17,7 @@ function Get-NwUserPath {
     }
 }
 
-function Set-NwUserPath {
+function Set-VitraUserPath {
     param([string]$Value)
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
 
@@ -31,10 +31,10 @@ function Set-NwUserPath {
     # with each change of a variable, also of one that does not exist. For a
     # string parameter PowerShell turns $null into "", which .NET 9 and later
     # store as an empty variable.
-    [Environment]::SetEnvironmentVariable('NACRE_WINDOWS_BROADCAST', [NullString]::Value, 'User')
+    [Environment]::SetEnvironmentVariable('VITRA_BROADCAST', [NullString]::Value, 'User')
 }
 
-function Test-NwPathEntry {
+function Test-VitraPathEntry {
     param([string]$Value, [string]$Directory)
 
     foreach ($entry in $Value -split ';') {
@@ -46,22 +46,22 @@ function Test-NwPathEntry {
 }
 
 # The directory that switch adds to the User PATH, or $null.
-function Get-NwUserPathAddition {
+function Get-VitraUserPathAddition {
     param($Build)
     # The persistent variable belongs to the real home, not to an alternate one.
-    if (Test-NwAlternateHome) { return $null }
+    if (Test-VitraAlternateHome) { return $null }
     $targets = @($Build.Receipt['Files'] | ForEach-Object { $_['Target'] }) + @($Build.Tools.Values | ForEach-Object { $_['Target'] })
-    if (@($targets | Where-Object { Test-NwPathWithin $_ $script:NwUserBin }).Count -eq 0) { return $null }
-    $directory = Join-Path (Get-NwHomeRoot) ($script:NwUserBin -replace '/', '\')
-    if (Test-NwPathEntry -Value (Get-NwUserPath) -Directory $directory) { return $null }
+    if (@($targets | Where-Object { Test-VitraPathWithin $_ $script:VitraUserBin }).Count -eq 0) { return $null }
+    $directory = Join-Path (Get-VitraHomeRoot) ($script:VitraUserBin -replace '/', '\')
+    if (Test-VitraPathEntry -Value (Get-VitraUserPath) -Directory $directory) { return $null }
     return $directory
 }
 
-function Add-NwUserPath {
+function Add-VitraUserPath {
     param($Build)
-    $directory = Get-NwUserPathAddition $Build
+    $directory = Get-VitraUserPathAddition $Build
     if (-not $directory) { return }
-    $entries = @((Get-NwUserPath).TrimEnd(';'), $directory) | Where-Object { $_ }
-    Set-NwUserPath ($entries -join ';')
+    $entries = @((Get-VitraUserPath).TrimEnd(';'), $directory) | Where-Object { $_ }
+    Set-VitraUserPath ($entries -join ';')
     Write-Host "Added '$directory' to the User PATH."
 }

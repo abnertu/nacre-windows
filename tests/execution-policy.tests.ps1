@@ -27,7 +27,7 @@ function Invoke-TestPolicyDecision {
         $Policies[$Scope] = $ExecutionPolicy
     }
 
-    return @{ Status = (& $script:NwExecutionPolicyProbe -Apply:$Apply); Writes = $writes }
+    return @{ Status = (& $script:VitraExecutionPolicyProbe -Apply:$Apply); Writes = $writes }
 }
 
 Test 'only an effectively Restricted policy requests CurrentUser RemoteSigned' {
@@ -60,11 +60,11 @@ Test 'the policy stage checks blockers in every affected edition before writing'
     $writes = [System.Collections.Generic.List[string]]::new()
     $policies = @{ Core = 'UserPolicy'; Desktop = 'Change' }
 
-    function Test-NwAlternateHome { return $false }
+    function Test-VitraAlternateHome { return $false }
 
-    function Get-NwPolicyExecutable { param($Edition) return "$Edition.exe" }
+    function Get-VitraPolicyExecutable { param($Edition) return "$Edition.exe" }
 
-    function Invoke-NwPolicyProbe {
+    function Invoke-VitraPolicyProbe {
         param($Edition, $Executable, [switch]$Apply)
         Assert-True ($Executable -eq "$Edition.exe") 'The edition used the wrong executable.'
 
@@ -76,40 +76,40 @@ Test 'the policy stage checks blockers in every affected edition before writing'
         return $policies[$Edition]
     }
 
-    Assert-Throws { Set-NwModulePolicies $build } 'Core Group Policy \(UserPolicy\) is Restricted'
+    Assert-Throws { Set-VitraModulePolicies $build } 'Core Group Policy \(UserPolicy\) is Restricted'
     Assert-True ($writes.Count -eq 0) 'The stage changed one edition before checking the other.'
     $policies.Core = 'Current'
-    Set-NwModulePolicies $build
+    Set-VitraModulePolicies $build
     Assert-True ($writes.Count -eq 1 -and $writes[0] -ceq 'Desktop') 'The stage changed an unaffected edition.'
 }
 
 Test 'the policy stage skips alternate homes and artifacts with no modules' {
     $alternate = $true
 
-    function Test-NwAlternateHome { return $alternate }
+    function Test-VitraAlternateHome { return $alternate }
 
-    function Get-NwPolicyExecutable { throw 'The stage probed a host.' }
+    function Get-VitraPolicyExecutable { throw 'The stage probed a host.' }
 
-    Set-NwModulePolicies @{ Modules = @{ Foo = @{ Editions = @('Core') } } }
+    Set-VitraModulePolicies @{ Modules = @{ Foo = @{ Editions = @('Core') } } }
     $alternate = $false
-    Set-NwModulePolicies @{ Modules = @{} }
+    Set-VitraModulePolicies @{ Modules = @{} }
 }
 
 Test 'the native probe distinguishes a preview from a write' {
-    $original = $script:NwExecutionPolicyProbe
+    $original = $script:VitraExecutionPolicyProbe
 
-    $script:NwExecutionPolicyProbe = {
+    $script:VitraExecutionPolicyProbe = {
         param([switch]$Apply)
         if ($Apply) { return 'Changed' }
         return 'Change'
     }
 
     try {
-        $preview = Invoke-NwPolicyProbe -Edition $PSEdition -Executable $script:Shell
-        $write = Invoke-NwPolicyProbe -Edition $PSEdition -Executable $script:Shell -Apply
+        $preview = Invoke-VitraPolicyProbe -Edition $PSEdition -Executable $script:Shell
+        $write = Invoke-VitraPolicyProbe -Edition $PSEdition -Executable $script:Shell -Apply
         Assert-True ($preview -ceq 'Change' -and $write -ceq 'Changed') 'The child host did not receive the requested probe mode.'
     } finally {
-        $script:NwExecutionPolicyProbe = $original
+        $script:VitraExecutionPolicyProbe = $original
     }
 }
 
@@ -118,52 +118,52 @@ Test 'plan and checkhealth report policy changes and switch stops at a policy bl
     $root = New-TestRoot
     $messages = [System.Collections.Generic.List[string]]::new()
     $proposed = 'Switch sets the PowerShell Desktop CurrentUser execution policy to RemoteSigned.'
-    $blocker = Get-NwPolicyBlocker -Edition Core -Scope UserPolicy
+    $blocker = Get-VitraPolicyBlocker -Edition Core -Scope UserPolicy
 
-    function Invoke-NwBuild {
+    function Invoke-VitraBuild {
         return @{ Path = $root; Id = 'test'; Links = @{}; Config = @{ Checkhealth = @{ Commands = @{} } } }
     }
 
-    function Get-NwModuleState { return @{ Blocking = @(); Warnings = @(); Installs = @(); Documents = $null } }
+    function Get-VitraModuleState { return @{ Blocking = @(); Warnings = @(); Installs = @(); Documents = $null } }
 
-    function Get-NwSourceIssues { return , @() }
+    function Get-VitraSourceIssues { return , @() }
 
-    function Get-NwConfigHomeState { return @{ State = 'alternate'; Desired = $root } }
+    function Get-VitraConfigHomeState { return @{ State = 'alternate'; Desired = $root } }
 
-    function Get-NwUserPathAddition { return $null }
+    function Get-VitraUserPathAddition { return $null }
 
-    function Get-NwHerdrPluginDrift { return @() }
+    function Get-VitraHerdrPluginDrift { return @() }
 
-    function Test-NwAlternateHome { return $true }
+    function Test-VitraAlternateHome { return $true }
 
-    function Get-NwStateRoot { return $root }
+    function Get-VitraStateRoot { return $root }
 
-    function Get-NwEnvironmentIssues { return , @() }
+    function Get-VitraEnvironmentIssues { return , @() }
 
-    function Test-NwCommand { return $false }
+    function Test-VitraCommand { return $false }
 
-    function Invoke-NwNative { $script:NwExitCode = 0 }
+    function Invoke-VitraNative { $script:VitraExitCode = 0 }
 
-    function Get-NwPackageDrift { return @{ Lines = @(); Failure = $null } }
+    function Get-VitraPackageDrift { return @{ Lines = @(); Failure = $null } }
 
     function Write-Host { param($Message, $ForegroundColor, [switch]$NoNewline) $messages.Add($Message) }
 
     function Write-Warning { param($Message) $messages.Add($Message) }
 
-    function Set-NwModulePolicies { throw 'Unexpected policy write.' }
+    function Set-VitraModulePolicies { throw 'Unexpected policy write.' }
 
-    function Invoke-NwDeployment { throw 'Deployment started before policy preflight finished.' }
+    function Invoke-VitraDeployment { throw 'Deployment started before policy preflight finished.' }
 
-    function Get-NwModulePolicyChanges {
+    function Get-VitraModulePolicyChanges {
         @{ Blocking = $false; Message = $proposed }
         @{ Blocking = $true; Message = $blocker }
     }
 
-    Invoke-NwPlan -CoreRoot $root -MachineRoot $root
+    Invoke-VitraPlan -CoreRoot $root -MachineRoot $root
     Assert-True ($messages.Contains($proposed)) 'Plan omitted the proposed policy change.'
     Assert-True ($messages.Contains("Switch stops: $blocker")) 'Plan omitted the policy blocker.'
     $messages.Clear()
-    Assert-True (Invoke-NwCheckhealth -CoreRoot $root -MachineRoot $root) 'checkhealth found no problem.'
+    Assert-True (Invoke-VitraCheckhealth -CoreRoot $root -MachineRoot $root) 'checkhealth found no problem.'
     foreach ($message in $proposed, $blocker) { Assert-Match ($messages -join "`n") ([regex]::Escape($message)) }
-    Assert-Throws { Invoke-NwSwitch -CoreRoot $root -MachineRoot $root } '(?s)Switch changed nothing:.*Core Group Policy'
+    Assert-Throws { Invoke-VitraSwitch -CoreRoot $root -MachineRoot $root } '(?s)Switch changed nothing:.*Core Group Policy'
 }

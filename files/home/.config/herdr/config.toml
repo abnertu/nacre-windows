@@ -1,4 +1,4 @@
-# Herdr configuration of nacre-windows. nacre holds the same settings in
+# Herdr configuration of Vitra. Forma holds the same settings in
 # files/home/.config/herdr/config.toml; keep the two equal, except the theme and
 # the keys.command entries, which need a POSIX shell.
 onboarding = false
@@ -52,6 +52,6 @@ close_pane = ["prefix+q", "prefix+ctrl+q"]
 detach = "prefix+shift+q"
 
 [ui.sidebar.agents.rows_by_agent]
-# The default rows of Herdr, plus the pane token "rc". A reporter outside nacre-windows
+# The default rows of Herdr, plus the pane token "rc". A reporter outside Vitra
 # sets it while Remote Control is on. Herdr omits a token without a report.
 claude = [["state_icon", "machine", "workspace", "tab"], ["agent", "$rc"]]

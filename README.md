@@ -1,8 +1,8 @@
-# nacre-windows
+# Vitra
 
 Declare an existing Windows machine in one PowerShell data file.
 
-[![Validate](https://github.com/abnertu/nacre-windows/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/abnertu/nacre-windows/actions/workflows/validate.yml?query=branch%3Amain) [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-blue)](https://microsoft.com/PowerShell)
+[![Validate](https://github.com/abnertu/vitra/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/abnertu/vitra/actions/workflows/validate.yml?query=branch%3Amain) [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-blue)](https://microsoft.com/PowerShell)
 
 ![A plan with three missing packages, a switch that installs them, and a plan with no missing package](docs/assets/demo.gif)
 
@@ -29,21 +29,21 @@ Each role installs [chezmoi](https://www.chezmoi.io/).
 Read [the install script](install.ps1). Then run it, also to upgrade:
 
 ```powershell
-irm https://github.com/abnertu/nacre-windows/releases/latest/download/install.ps1 | iex
+irm https://github.com/abnertu/vitra/releases/latest/download/install.ps1 | iex
 ```
 
-| Checkout (`NACRE_DIR`, else `~/.config/nacre`) | Action |
+| Checkout (`VITRA_DIR`, else `~/.config/vitra`) | Action |
 | --- | --- |
 | Holds `machine.psd1`, at its root or in `windows/` | Runs `upgrade self` for that machine. |
-| Absent or empty, `NACRE_REPO` set | Clones `NACRE_REPO`, then runs `upgrade self`. |
+| Absent or empty, `VITRA_REPO` set | Clones `VITRA_REPO`, then runs `upgrade self`. |
 | Absent or empty | Creates a machine repository from the release's template, then runs `upgrade self`. |
 
-The script warns when the machine's `nacre.ps1` differs from the release's template.
-Set `NACRE_YES=1` to switch without a question.
-Set up the credentials for a private `NACRE_REPO` first:
+The script warns when the machine's `vitra.ps1` differs from the release's template.
+Set `VITRA_YES=1` to switch without a question.
+Set up the credentials for a private `VITRA_REPO` first:
 
 ```powershell
-$env:NACRE_REPO = 'git@github.com:you/machines.git'; irm https://github.com/abnertu/nacre-windows/releases/latest/download/install.ps1 | iex
+$env:VITRA_REPO = 'git@github.com:you/machines.git'; irm https://github.com/abnertu/vitra/releases/latest/download/install.ps1 | iex
 ```
 
 To start a machine repository by hand:
@@ -53,16 +53,16 @@ To start a machine repository by hand:
 3. Pin the newest core release. This also plans and asks before it switches:
 
    ```powershell
-   .\nacre.ps1 upgrade self
+   .\vitra.ps1 upgrade self
    ```
 
-On a new host, clone the machine repository and run `.\nacre.ps1 switch`.
+On a new host, clone the machine repository and run `.\vitra.ps1 switch`.
 The wrapper downloads the pinned core and verifies its SHA-256 checksum.
 
 If the local policy is `Restricted`, start the first switch from the Git checkout in a `RemoteSigned` process:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\nacre.ps1 switch
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\vitra.ps1 switch
 ```
 
 ## Usage
@@ -80,8 +80,8 @@ Declare the machine in `machine.psd1`:
 Preview the changes, then apply them:
 
 ```powershell
-.\nacre.ps1 plan
-.\nacre.ps1 switch
+.\vitra.ps1 plan
+.\vitra.ps1 switch
 ```
 
 `plan` lists each missing package, each module install and the home diff.
@@ -105,4 +105,4 @@ The [setting](docs/reference/settings.md), [package](docs/reference/packages.md)
 
 Copyright (C) 2026 abner.
 
-nacre-windows is free software under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE).
+Vitra is free software under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE).

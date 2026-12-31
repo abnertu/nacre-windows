@@ -2,7 +2,7 @@
 # stable versions of 2 to 4 numeric parts are supported.
 Set-StrictMode -Version Latest
 
-function Test-NwVersionText {
+function Test-VitraVersionText {
     param($Text)
     if ($Text -isnot [string] -or $Text -cnotmatch '^[0-9]+(\.[0-9]+){1,3}\z') { return $false }
 
@@ -11,27 +11,27 @@ function Test-NwVersionText {
 }
 
 # Missing parts are 0, so '2.4' equals '2.4.0.0'.
-function ConvertTo-NwVersion {
+function ConvertTo-VitraVersion {
     param($Text)
-    if (-not (Test-NwVersionText $Text)) { throw "'$Text' is not a version of 2 to 4 numeric parts, such as '2.4.5'." }
+    if (-not (Test-VitraVersionText $Text)) { throw "'$Text' is not a version of 2 to 4 numeric parts, such as '2.4.5'." }
     $parts = @(([string]$Text).Split('.') | ForEach-Object { [int]$_ })
     while ($parts.Count -lt 4) { $parts += 0 }
     return (New-Object System.Version($parts[0], $parts[1], $parts[2], $parts[3]))
 }
 
 # A range is @{ Min; MinInclusive; Max; MaxInclusive }. A $null bound is open.
-function ConvertTo-NwVersionRange {
+function ConvertTo-VitraVersionRange {
     param($Text)
     if (-not ($Text -is [string])) { throw 'A version range must be a string.' }
     $trimmed = $Text.Trim()
     if ($trimmed.Length -eq 0) { return @{ Min = $null; MinInclusive = $false; Max = $null; MaxInclusive = $false } }
 
-    if (Test-NwVersionText $trimmed) {
-        return @{ Min = (ConvertTo-NwVersion $trimmed); MinInclusive = $true; Max = $null; MaxInclusive = $false }
+    if (Test-VitraVersionText $trimmed) {
+        return @{ Min = (ConvertTo-VitraVersion $trimmed); MinInclusive = $true; Max = $null; MaxInclusive = $false }
     }
 
     if ($trimmed -match '^\[\s*([^,\s\[\]\(\)]+)\s*\]$') {
-        $version = ConvertTo-NwVersion $Matches[1]
+        $version = ConvertTo-VitraVersion $Matches[1]
         return @{ Min = $version; MinInclusive = $true; Max = $version; MaxInclusive = $true }
     }
 
@@ -45,13 +45,13 @@ function ConvertTo-NwVersionRange {
     if (-not $lower -and -not $upper) { throw "'$Text' has no bound." }
     if (-not $lower -and $range.MinInclusive) { throw "'$Text' has an open lower bound with '['." }
     if (-not $upper -and $range.MaxInclusive) { throw "'$Text' has an open upper bound with ']'." }
-    if ($lower) { $range.Min = ConvertTo-NwVersion $lower }
-    if ($upper) { $range.Max = ConvertTo-NwVersion $upper }
-    if (-not (Test-NwRangeBounds $range)) { throw "'$Text' holds no version." }
+    if ($lower) { $range.Min = ConvertTo-VitraVersion $lower }
+    if ($upper) { $range.Max = ConvertTo-VitraVersion $upper }
+    if (-not (Test-VitraRangeBounds $range)) { throw "'$Text' holds no version." }
     return $range
 }
 
-function Test-NwRangeBounds {
+function Test-VitraRangeBounds {
     param([System.Collections.IDictionary]$Range)
     $first = $Range.Min
 
@@ -72,10 +72,10 @@ function Test-NwRangeBounds {
         $first = [version]($parts -join '.')
     }
 
-    return (Test-NwVersionInRange $first $Range)
+    return (Test-VitraVersionInRange $first $Range)
 }
 
-function Test-NwVersionInRange {
+function Test-VitraVersionInRange {
     param([System.Version]$Version, [System.Collections.IDictionary]$Range)
 
     if ($null -ne $Range.Min) {
@@ -90,7 +90,7 @@ function Test-NwVersionInRange {
 }
 
 # True when one version can be inside every range.
-function Test-NwRangeIntersection {
+function Test-VitraRangeIntersection {
     param([System.Collections.IDictionary[]]$Ranges)
     $common = @{ Min = $null; MinInclusive = $false; Max = $null; MaxInclusive = $false }
 
@@ -114,5 +114,5 @@ function Test-NwRangeIntersection {
         }
     }
 
-    return (Test-NwRangeBounds $common)
+    return (Test-VitraRangeBounds $common)
 }

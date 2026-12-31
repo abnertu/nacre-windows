@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the project nacre-windows is now Vitra, and the command `nacre` is now `vitra`. No old name works.
+- **Breaking:** the machine wrapper is `vitra.ps1`, and the machine lock is `vitra.lock.json`. A wrapper `nacre.ps1` cannot run this core.
+- **Breaking:** the default checkout is `~/.config/vitra`, and the state directory is `%LOCALAPPDATA%\vitra`. Move both before the first run, or the host starts without its generations.
+- **Breaking:** the environment variables `NACRE_DIR`, `NACRE_REPO` and `NACRE_YES` are now `VITRA_DIR`, `VITRA_REPO` and `VITRA_YES`.
+
 ## [0.5.0] - 2026-12-30
 
 The machine wrapper `nacre.ps1` stays the same.
@@ -135,7 +142,7 @@ Copy `templates/machine/nacre.ps1` into the machine repository. An old wrapper r
 
 - `lock core`; run `upgrade self`.
 
-[Unreleased]: https://github.com/abnertu/nacre-windows/compare/0.5.0...HEAD
+[Unreleased]: https://github.com/abnertu/vitra/compare/0.5.0...HEAD
 [0.5.0]: https://github.com/abnertu/nacre-windows/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/abnertu/nacre-windows/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/abnertu/nacre-windows/compare/0.2.0...0.3.0

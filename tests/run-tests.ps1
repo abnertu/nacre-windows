@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 
 $script:CoreRoot = Split-Path -Parent $PSScriptRoot
 $script:Shell = (Get-Process -Id $PID).Path
-$script:TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-windows-tests-' + [guid]::NewGuid().ToString('N'))
+$script:TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('vitra-tests-' + [guid]::NewGuid().ToString('N'))
 $script:Passed = 0
 $script:Failed = @()
 

@@ -1,8 +1,8 @@
-# The shell, command-line and development tools of nacre's base and dev
+# The shell, command-line and development tools of Forma's base and dev
 # profiles, Neovim with its tool chain, and Herdr with separate services for
 # each Git worktree. No package of this role installs a service.
 @{
-    # The comment of each package names the package of nacre, or says why only
+    # The comment of each package names the package of Forma, or says why only
     # Windows has it. scripts/docs.ps1 copies it into docs/reference/packages.md.
     Packages    = @{
         'Git.Git'                     = $true # git

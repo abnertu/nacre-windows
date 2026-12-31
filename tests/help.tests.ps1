@@ -2,7 +2,7 @@
 
 Test 'help documents each command and shows no source comment' {
     $root = New-TestRoot
-    $script = Join-Path $script:CoreRoot 'nacre-windows.ps1'
+    $script = Join-Path $script:CoreRoot 'vitra-core.ps1'
     $result = Invoke-TestScript -Root $root -Script $script -Arguments @('help')
     Assert-Success $result
     $unknown = (Invoke-TestScript -Root $root -Script $script -Arguments @('nope')).Output -replace '[\s|]', ''

@@ -1,4 +1,4 @@
-# nacre-windows Git baseline. Keep identity and credentials in ~/.gitconfig,
+# Vitra Git baseline. Keep identity and credentials in ~/.gitconfig,
 # which Git reads after this file.
 [core]
     quotePath = false

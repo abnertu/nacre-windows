@@ -1,38 +1,38 @@
 # uninstall: stop managing this host. It deletes only the state of
-# nacre-windows, so each program and each configuration still works.
+# Vitra, so each program and each configuration still works.
 Set-StrictMode -Version Latest
 
-# What nacre-windows writes to its state directory. The machine wrapper caches
+# What Vitra writes to its state directory. The machine wrapper caches
 # the core there before each command, so the core alone is no deployment.
-$script:NwStateNames = @('builds', 'generations', 'changes', 'chezmoi-cache', 'chezmoistate.boltdb', 'current.json', 'current.json.tmp', 'pending.json', 'pending.json.tmp', 'packages.winget')
+$script:VitraStateNames = @('builds', 'generations', 'changes', 'chezmoi-cache', 'chezmoistate.boltdb', 'current.json', 'current.json.tmp', 'pending.json', 'pending.json.tmp', 'packages.winget')
 
-function Invoke-NwUninstall {
+function Invoke-VitraUninstall {
     param([switch]$Yes)
 
     if ($Yes) {
-        Invoke-NwLocked -MutexKind 'state' -MutexPath (Get-NwStateRoot) -MutexBody { Remove-NwState -Yes }
+        Invoke-VitraLocked -MutexKind 'state' -MutexPath (Get-VitraStateRoot) -MutexBody { Remove-VitraState -Yes }
     } else {
-        Remove-NwState
+        Remove-VitraState
     }
 }
 
 # Show what goes and what stays. With -Yes, delete the state.
-function Remove-NwState {
+function Remove-VitraState {
     param([switch]$Yes)
-    $state = Get-NwStateRoot
-    $managed = @($script:NwStateNames | Where-Object { Test-Path -LiteralPath (Join-Path $state $_) })
+    $state = Get-VitraStateRoot
+    $managed = @($script:VitraStateNames | Where-Object { Test-Path -LiteralPath (Join-Path $state $_) })
 
     if ($managed.Count -eq 0) {
-        Write-Host 'nacre-windows manages nothing on this host.'
+        Write-Host 'Vitra manages nothing on this host.'
         if (-not $Yes) { return }
     } else {
         $goes = @($managed + 'core' | Where-Object { Test-Path -LiteralPath (Join-Path $state $_) })
         Write-Host "Goes from '$state': $($goes -join ', ')" -ForegroundColor Cyan
         Write-Host 'Stays, with the way to remove it:' -ForegroundColor Cyan
-        $homeRoot = Get-NwHomeRoot
+        $homeRoot = Get-VitraHomeRoot
 
         $kept = [ordered]@{
-            'Packages'          = 'winget uninstall --id <id>. First run nacre packages for the list.'
+            'Packages'          = 'winget uninstall --id <id>. First run vitra packages for the list.'
             'Module versions'   = 'delete the version directory, and each <version>.tmp-* directory, in Documents\PowerShell\Modules or Documents\WindowsPowerShell\Modules.'
             'Home files'        = "delete them in '$homeRoot', also the tools in .local\bin and the source directories, such as .config\nvim."
             'Development links' = 'cmd /c rmdir <link>. This keeps the worktree.'
@@ -45,7 +45,7 @@ function Remove-NwState {
         foreach ($name in $kept.Keys) { Write-Host ('  {0,-18} {1}' -f $name, $kept[$name]) }
 
         if (-not $Yes) {
-            Write-Host 'Nothing changed. To delete the state, run: nacre uninstall -Yes'
+            Write-Host 'Nothing changed. To delete the state, run: vitra uninstall -Yes'
             return
         }
     }
@@ -56,5 +56,5 @@ function Remove-NwState {
     }
 
     if ((Test-Path -LiteralPath $state) -and -not (Get-ChildItem -LiteralPath $state -Force)) { Remove-Item -LiteralPath $state -Force }
-    if ($managed.Count -gt 0) { Write-Host 'nacre-windows no longer manages this host. nacre switch deploys it again.' }
+    if ($managed.Count -gt 0) { Write-Host 'Vitra no longer manages this host. vitra switch deploys it again.' }
 }

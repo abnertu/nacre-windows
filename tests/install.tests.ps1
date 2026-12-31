@@ -1,7 +1,7 @@
 # install.ps1 against a local GitHub stand-in, fake winget and temporary roots.
 
 $script:InstallArchive = $null
-$script:InstallRepo = 'abnertu/nacre-windows'
+$script:InstallRepo = 'abnertu/vitra'
 $script:InstallRev = 'c' * 40
 
 function New-InstallFixture {
@@ -18,12 +18,12 @@ function New-InstallFixture {
         "/$repo/archive/$('d' * 40).tar.gz"        = $script:InstallArchive.Bytes
     }
 
-    return @{ Root = $root; Checkout = (Join-Path $root 'home\.config\nacre'); Web = (Start-TestWeb $routes) }
+    return @{ Root = $root; Checkout = (Join-Path $root 'home\.config\vitra'); Web = (Start-TestWeb $routes) }
 }
 
 function Invoke-Install {
     param($Fixture, [hashtable]$Environment = @{})
-    $variables = @{ NACRE_YES = '1' }
+    $variables = @{ VITRA_YES = '1' }
     foreach ($key in $Fixture.Web.Environment.Keys) { $variables[$key] = $Fixture.Web.Environment[$key] }
     foreach ($key in $Environment.Keys) { $variables[$key] = $Environment[$key] }
     return (Invoke-TestScript -Root $Fixture.Root -Script (Join-Path $script:CoreRoot 'install.ps1') -Environment $variables)
@@ -35,7 +35,7 @@ function New-InstallMachineRepository {
     $machine = $work
     if ($Layout) { $machine = Join-Path $work $Layout }
     Set-TestFile (Join-Path $machine 'machine.psd1') "@{`n    SchemaVersion = 1`n    Modules = @{ PSReadLine = `$false }`n}`n"
-    Set-TestFile (Join-Path $machine 'nacre.ps1') $Wrapper
+    Set-TestFile (Join-Path $machine 'vitra.ps1') $Wrapper
     Set-TestFile (Join-Path $work 'flake.nix') "{ }`n"
 
     foreach ($arguments in @(@('init', '-q'), @('add', '.'), @('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'machine'))) {
@@ -48,10 +48,10 @@ function New-InstallMachineRepository {
 
 function Read-InstallLock {
     param([string]$Machine)
-    return (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $Machine 'nacre-windows.lock.json'))))
+    return (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $Machine 'vitra.lock.json'))))
 }
 
-$script:TemplateWrapper = [IO.File]::ReadAllText((Join-Path $script:CoreRoot 'templates\machine\nacre.ps1'))
+$script:TemplateWrapper = [IO.File]::ReadAllText((Join-Path $script:CoreRoot 'templates\machine\vitra.ps1'))
 
 Test 'install clones the machine repository' {
     foreach ($layout in @('windows', '')) {
@@ -59,7 +59,7 @@ Test 'install clones the machine repository' {
 
         try {
             $repository = New-InstallMachineRepository -Root $fixture.Root -Wrapper $script:TemplateWrapper -Layout $layout
-            $result = Invoke-Install $fixture @{ NACRE_REPO = $repository }
+            $result = Invoke-Install $fixture @{ VITRA_REPO = $repository }
             Assert-NoMatch $result.Output 'Write-Error|Exception'
             $machine = $fixture.Checkout
             if ($layout) { $machine = Join-Path $fixture.Checkout $layout }
@@ -79,7 +79,7 @@ Test 'install creates a machine from the template' {
         $result = Invoke-Install $fixture
         Assert-Match $result.Output 'Creating a machine repository from the 0\.1\.0 template'
 
-        foreach ($name in @('machine.psd1', 'nacre.ps1', '.gitattributes', '.git')) {
+        foreach ($name in @('machine.psd1', 'vitra.ps1', '.gitattributes', '.git')) {
             Assert-True (Test-Path -LiteralPath (Join-Path $fixture.Checkout $name)) "The new machine has no $name."
         }
 
@@ -91,7 +91,7 @@ Test 'install creates a machine from the template' {
 
 Test 'install refuses before writing' {
     $cases = @(
-        @{ Environment = @{ NW_FAKE_WINGET_VERSION = 'v1.10.3' }; Pattern = 'too old' }
+        @{ Environment = @{ VITRA_FAKE_WINGET_VERSION = 'v1.10.3' }; Pattern = 'too old' }
         @{ Environment = @{ Path = '{bin};' + [Environment]::SystemDirectory }; Pattern = 'Git is missing' }
         @{ Occupied = $true; Environment = @{}; Pattern = 'is not empty and holds no machine\.psd1' }
     )
@@ -135,18 +135,18 @@ Test 'install upgrades an existing machine' {
         try {
             $machine = Join-Path $fixture.Checkout 'windows'
             Set-TestFile (Join-Path $machine 'machine.psd1') "@{`n    SchemaVersion = 1`n    Modules = @{ PSReadLine = `$false }`n}`n"
-            Set-TestFile (Join-Path $machine 'nacre.ps1') $old
+            Set-TestFile (Join-Path $machine 'vitra.ps1') $old
             $refField = ''
             if ($case.Ref) { $refField = ", `"Ref`": `"$($case.Ref)`"" }
-            Set-TestFile (Join-Path $machine 'nacre-windows.lock.json') "{ `"Core`": { `"Repo`": `"$script:InstallRepo`"$refField, `"Rev`": `"$('a' * 40)`", `"Sha256`": `"$('b' * 64)`" } }`n"
-            $environment = @{ NACRE_YES = $yes }
-            if ($case.ContainsKey('Repo')) { $environment['NACRE_REPO'] = $case.Repo }
+            Set-TestFile (Join-Path $machine 'vitra.lock.json') "{ `"Core`": { `"Repo`": `"$script:InstallRepo`"$refField, `"Rev`": `"$('a' * 40)`", `"Sha256`": `"$('b' * 64)`" } }`n"
+            $environment = @{ VITRA_YES = $yes }
+            if ($case.ContainsKey('Repo')) { $environment['VITRA_REPO'] = $case.Repo }
             $result = Invoke-Install $fixture $environment
             Assert-NoMatch $result.Output 'the machine wrapper ran'
             $lock = Read-InstallLock $machine
             Assert-True ($lock.Core.Rev -eq $case.Rev) "install pinned $($lock.Core.Rev), expected $($case.Rev). Output:`n$($result.Output)"
             if ($case.Ref) { Assert-True ($lock.Core.Ref -eq $case.Ref) 'install changed the channel.' }
-            if ($case.ContainsKey('Repo')) { Assert-ErrorMatch $result.Output 'not NACRE_REPO' }
+            if ($case.ContainsKey('Repo')) { Assert-ErrorMatch $result.Output 'not VITRA_REPO' }
             Assert-Match $result.Log 'winget export -o'
 
             if ($yes) {
@@ -172,11 +172,11 @@ Test 'install warns about an outdated wrapper' {
         try {
             $machine = $fixture.Checkout
             Set-TestFile (Join-Path $machine 'machine.psd1') "@{`n    SchemaVersion = 1`n    Modules = @{ PSReadLine = `$false }`n}`n"
-            [IO.File]::WriteAllText((Join-Path $machine 'nacre.ps1'), $case.Wrapper)
+            [IO.File]::WriteAllText((Join-Path $machine 'vitra.ps1'), $case.Wrapper)
             $result = Invoke-Install $fixture
             $flat = ($result.Output -replace '(?m)^\s*\|', '') -replace '\s+', ''
             Assert-True (($flat -match 'differsfromthe0\.1\.0template') -eq $case.Warns) "Warning shown: $(-not $case.Warns). Output:`n$($result.Output)"
-            Assert-True ([IO.File]::ReadAllText((Join-Path $machine 'nacre.ps1')) -eq $case.Wrapper) 'install changed the machine wrapper.'
+            Assert-True ([IO.File]::ReadAllText((Join-Path $machine 'vitra.ps1')) -eq $case.Wrapper) 'install changed the machine wrapper.'
         } finally {
             Stop-TestWeb $fixture.Web
         }
@@ -198,7 +198,7 @@ Test 'install keeps the session of Invoke-Expression' {
         )
 
         Set-TestFile $driver ($lines -join "`n")
-        $environment = @{ NW_FAKE_WINGET_VERSION = 'v1.0.0' }
+        $environment = @{ VITRA_FAKE_WINGET_VERSION = 'v1.0.0' }
         foreach ($key in $fixture.Web.Environment.Keys) { $environment[$key] = $fixture.Web.Environment[$key] }
         $result = Invoke-TestScript -Root $fixture.Root -Script $driver -Environment $environment
         Assert-ErrorMatch $result.Output 'too old'

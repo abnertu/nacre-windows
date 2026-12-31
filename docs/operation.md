@@ -1,12 +1,12 @@
 # Operation
 
-The [CLI reference](reference/cli.md) lists each command and option. This guide gives their behavior beyond `nacre help`.
+The [CLI reference](reference/cli.md) lists each command and option. This guide gives their behavior beyond `vitra help`.
 
 ## Deploy a change
 
 1. Edit `machine.psd1` or `files/`.
-2. Run `nacre plan`. Review the changes.
-3. Run `nacre switch`.
+2. Run `vitra plan`. Review the changes.
+3. Run `vitra switch`.
 4. Commit the change.
 
 `plan` shows the home diff only when chezmoi is installed.
@@ -79,24 +79,24 @@ Withdraw the package in `machine.psd1`, or uninstall the MSI copy first.
 
 ## Stop managing a host
 
-`uninstall` shows what it deletes and what stays. `uninstall -Yes` then deletes the state of nacre-windows, with each generation.
+`uninstall` shows what it deletes and what stays. `uninstall -Yes` then deletes the state of Vitra, with each generation.
 Each program and each configuration still works. The output gives the way to remove each kind of item that stays.
 
 ## Upgrade the core
 
-`upgrade self` reads the channel from `Core.Ref` in `nacre-windows.lock.json`.
+`upgrade self` reads the channel from `Core.Ref` in `vitra.lock.json`.
 Without `Ref`, it follows the newest release and refuses a pin that is ahead of that release.
 
 1. It prints the old and the new revision.
 2. It runs `plan`.
 3. In a console, it asks and then switches with `-Yes`. Without a console, it stops after the plan.
 
-The machine wrapper `nacre.ps1` is a copy of `templates/machine/nacre.ps1`. The core cannot update it.
+The machine wrapper `vitra.ps1` is a copy of `templates/machine/vitra.ps1`. The core cannot update it.
 When you adopt a core, copy its wrapper into the machine repository first. An old wrapper has no `upgrade self`.
 Get the wrapper from one of these places:
 
-- `%LOCALAPPDATA%\nacre-windows\core\<rev>\templates\machine\nacre.ps1`, after a run of the pinned core.
-- `https://raw.githubusercontent.com/abnertu/nacre-windows/<rev>/templates/machine/nacre.ps1`.
+- `%LOCALAPPDATA%\vitra\core\<rev>\templates\machine\vitra.ps1`, after a run of the pinned core.
+- `https://raw.githubusercontent.com/abnertu/vitra/<rev>/templates/machine/vitra.ps1`.
 
 The [install script](../install.ps1) runs the newest release's template wrapper, so an old machine wrapper does not stop the upgrade.
 
@@ -108,9 +108,9 @@ Each task has one owner:
 | --- | --- |
 | Package presence, versions and upgrades | WinGet DSC v3 |
 | Home files, source archives and tools | chezmoi |
-| Installed Gallery module versions and their staging directories | nacre-windows |
-| `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, links of Herdr plugins, Development junctions, and the artifacts and receipts in `%LOCALAPPDATA%\nacre-windows` | nacre-windows |
-| Other PATH entries | Package installers. nacre-windows only reads them. |
+| Installed Gallery module versions and their staging directories | Vitra |
+| `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, links of Herdr plugins, Development junctions, and the artifacts and receipts in `%LOCALAPPDATA%\vitra` | Vitra |
+| Other PATH entries | Package installers. Vitra only reads them. |
 | `$PROFILE` lines, Git identity in `~/.gitconfig`, credentials and mutable data | The operator |
 
 ## Recovery
@@ -120,19 +120,19 @@ Each task has one owner:
 | `winget configure` failed | Run `winget --info`. Read the newest files in its `Logs` directory. Then run `switch` again. |
 | `checkhealth` reports an interrupted switch | Fix the reported cause. Then run `switch` again. |
 | The WinGet agreement was declined | Run `switch` again and accept it, or add `-Yes`. Nothing changed. |
-| A command says that another nacre-windows run uses a path | It continues when that run ends. Look for an installer that waits for an answer. |
+| A command says that another Vitra run uses a path | It continues when that run ends. Look for an installer that waits for an answer. |
 | A setting was renamed | Use the name in the error message. |
 
 A failed switch leaves `pending.json` in place. The next complete switch removes it.
 
-## Differences from nacre
+## Differences from Forma
 
-- `switch` installs missing packages. In nacre, only `upgrade system` installs packages.
+- `switch` installs missing packages. In Forma, only `upgrade system` installs packages.
 - `rollback` does not downgrade packages without a declared `Version`, and removes no home file.
 - `changes` compares the installed packages before and after WinGet DSC, because WinGet has no transaction log.
 - `uninstall` without `-Yes` only shows its result.
-- `forget` does not exist. It removes one item from the receipt of nacre, and nacre-windows keeps no such receipt for each item.
-- `lock` pins sources, tools and modules. In nacre, the flake lock pins them.
+- `forget` does not exist. It removes one item from the receipt of Forma, and Vitra keeps no such receipt for each item.
+- `lock` pins sources, tools and modules. In Forma, the flake lock pins them.
 
 ## Limits
 

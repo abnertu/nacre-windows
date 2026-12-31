@@ -7,17 +7,17 @@
 Test 'module path overlap compares Windows path components ordinally' {
     $directory = 'C:\Fixture'
     $similar = 'C:\Fix' + [char]0x00AD + 'ture'
-    Assert-True (-not (Test-NwModulePathOverlap @($similar) @($directory))) 'Distinct Windows directories overlap.'
-    Assert-True (-not (Test-NwModulePathOverlap @("$similar\child") @($directory))) 'A similar sibling path overlaps.'
-    Assert-True (Test-NwModulePathOverlap @('c:\FIXTURE\child') @($directory)) 'A case-insensitive descendant was missed.'
+    Assert-True (-not (Test-VitraModulePathOverlap @($similar) @($directory))) 'Distinct Windows directories overlap.'
+    Assert-True (-not (Test-VitraModulePathOverlap @("$similar\child") @($directory))) 'A similar sibling path overlaps.'
+    Assert-True (Test-VitraModulePathOverlap @('c:\FIXTURE\child') @($directory)) 'A case-insensitive descendant was missed.'
 }
 
 Test 'Documents must be fully qualified only when modules are enabled' {
     foreach ($documents in @('', 'Documents', 'C:Documents', '\Documents', '\\server', '\\?\C:\Documents')) {
-        $state = Get-NwModuleState -Build @{ Modules = @{ Fixture = @{} } } -Documents $documents
+        $state = Get-VitraModuleState -Build @{ Modules = @{ Fixture = @{} } } -Documents $documents
         Assert-Match ($state.Blocking -join ' ') 'fully qualified'
         Assert-True ($state.Installs.Count -eq 0) 'Invalid Documents had module installs.'
-        $state = Get-NwModuleState -Build @{ Modules = @{} } -Documents $documents
+        $state = Get-VitraModuleState -Build @{ Modules = @{} } -Documents $documents
         Assert-True ($state.Blocking.Count -eq 0) 'A module-free machine required Documents.'
     }
 }
@@ -27,22 +27,22 @@ Test 'path resolution preserves intermediate junction aliases and uncreated leav
     $physical = Join-Path $root 'physical'
     $firstLink = Join-Path $root 'first'
     $secondLink = Join-Path $root 'second'
-    New-NwDirectory $physical
+    New-VitraDirectory $physical
     New-Item -ItemType Junction -Path $secondLink -Target $physical | Out-Null
     New-Item -ItemType Junction -Path $firstLink -Target $secondLink | Out-Null
 
     try {
         $missing = Join-Path $firstLink 'absent\file'
-        $resolved = Resolve-NwPath $missing
+        $resolved = Resolve-VitraPath $missing
         Assert-True ($resolved.Candidates -contains $missing) 'The lexical path was lost.'
         Assert-True ($resolved.Candidates -contains (Join-Path $secondLink 'absent\file')) 'The intermediate alias was lost.'
         Assert-True ($resolved.Path -eq (Join-Path $physical 'absent\file')) 'The final alias was not resolved.'
         Assert-True ($null -eq $resolved.Item) 'A missing item was returned.'
 
         [IO.Directory]::Delete($physical)
-        $dangling = Resolve-NwPath $missing
+        $dangling = Resolve-VitraPath $missing
         Assert-True ($dangling.Path -eq (Join-Path $physical 'absent\file') -and $null -eq $dangling.Item) 'A dangling link lost its eventual path.'
-        Assert-Throws { Resolve-NwPath $firstLink -RequireLinkTargets } 'links to missing path'
+        Assert-Throws { Resolve-VitraPath $firstLink -RequireLinkTargets } 'links to missing path'
     } finally {
         [IO.Directory]::Delete($firstLink)
         [IO.Directory]::Delete($secondLink)
@@ -63,7 +63,7 @@ function New-ModuleFixture {
     $arguments = @{ Gallery = (Join-Path $root 'gallery'); Id = 'Fixture'; Version = '1.0' }
     foreach ($key in $Package.Keys) { $arguments[$key] = $Package[$key] }
     $path = New-TestModulePackage @arguments
-    $hash = Get-NwFileSha256 $path
+    $hash = Get-VitraFileSha256 $path
     if ($WrongChecksum) { $hash = 'e' * 64 }
 
     $pin = @{
@@ -75,20 +75,20 @@ function New-ModuleFixture {
         Dependencies             = @{}
     }
 
-    Write-NwJson (Join-Path $root 'machine\nacre-windows.lock.json') @{ Modules = @{ Fixture = $pin } }
+    Write-VitraJson (Join-Path $root 'machine\vitra.lock.json') @{ Modules = @{ Fixture = $pin } }
     return $root
 }
 
 function Get-ModuleFixtureEnvironment {
     param([string]$Root)
     $temporary = Join-Path $Root 'temp'
-    New-NwDirectory $temporary
-    return @{ NACRE_WINDOWS_GALLERY = (Join-Path $Root 'gallery'); TEMP = $temporary; TMP = $temporary; NW_FAKE_WINGET_EXPORT = (New-TestInstalledExport $Root) }
+    New-VitraDirectory $temporary
+    return @{ VITRA_GALLERY = (Join-Path $Root 'gallery'); TEMP = $temporary; TMP = $temporary; VITRA_FAKE_WINGET_EXPORT = (New-TestInstalledExport $Root) }
 }
 
 function Invoke-TestModuleSwitch {
     param([string]$Root)
-    return (Invoke-Nw -Root $Root -Arguments @('switch', '-Yes') -Environment (Get-ModuleFixtureEnvironment $Root))
+    return (Invoke-Vitra -Root $Root -Arguments @('switch', '-Yes') -Environment (Get-ModuleFixtureEnvironment $Root))
 }
 
 function Assert-ModulePreflightFailure {
@@ -169,9 +169,9 @@ Test 'switch removes only staging directories of enabled modules and preserves l
     $disabled = Join-Path $root ('home\Documents\PowerShell\Modules\DisabledFixture\1.0.tmp-' + ('d' * 32))
     $outside = Join-Path $root 'outside'
     $sentinel = Join-Path $outside 'retained'
-    New-NwDirectory $staging
-    New-NwDirectory $notOwned
-    New-NwDirectory $disabled
+    New-VitraDirectory $staging
+    New-VitraDirectory $notOwned
+    New-VitraDirectory $disabled
     Set-TestFile $sentinel 'retained'
     $nested = Join-Path $staging 'nested'
     New-Item -ItemType Junction -Path $nested -Target $outside | Out-Null
@@ -208,14 +208,14 @@ Test 'switch rejects files, links and incomplete manifests along the module inst
     foreach ($case in $cases) {
         $root = New-ModuleFixture
         $link = $null
-        if ($case.ContainsKey('Directory')) { New-NwDirectory (Join-Path $root $case.Directory) }
+        if ($case.ContainsKey('Directory')) { New-VitraDirectory (Join-Path $root $case.Directory) }
         if ($case.ContainsKey('File')) { Set-TestFile (Join-Path $root $case.File) 'file' }
 
         if ($case.ContainsKey('Link')) {
             $link = Join-Path $root $case.Link
             $target = Join-Path $root 'target'
-            New-NwDirectory $target
-            New-NwDirectory (Split-Path -Parent $link)
+            New-VitraDirectory $target
+            New-VitraDirectory (Split-Path -Parent $link)
             New-Item -ItemType Junction -Path $link -Target $target | Out-Null
             if ($case.ContainsKey('Dangling')) { [IO.Directory]::Delete($target) }
         }
@@ -247,7 +247,7 @@ Test 'switch rejects home files and source declarations on either side of module
         Assert-ModulePreflightFailure -Root $root -Pattern 'overlaps the module directory'
 
         $worktree = Join-Path $root 'worktree'
-        New-NwDirectory $worktree
+        New-VitraDirectory $worktree
         $settingsPath = Join-Path $root 'machine\machine.psd1'
         $settings = (Read-TestText $settingsPath).TrimEnd().TrimEnd('}')
         $development = "    Development = @{ Neovim = '$worktree' }" + [Environment]::NewLine + '}'
@@ -268,7 +268,7 @@ Test 'switch supports redirected Documents and catches overlaps through a second
     $physical = Join-Path $root 'redirected'
     $documents = Join-Path $root 'home\Documents'
     $alias = Join-Path $root 'home\other'
-    New-NwDirectory $physical
+    New-VitraDirectory $physical
     New-Item -ItemType Junction -Path $documents -Target $physical | Out-Null
     New-Item -ItemType Junction -Path $alias -Target $physical | Out-Null
 
@@ -292,8 +292,8 @@ Test 'switch rejects a source target that leaves the module tree through a junct
 
     $link = Join-Path $root 'home\Documents\PowerShell\Modules\Fixture\other'
     $outside = Join-Path $root 'outside'
-    New-NwDirectory (Split-Path -Parent $link)
-    New-NwDirectory $outside
+    New-VitraDirectory (Split-Path -Parent $link)
+    New-VitraDirectory $outside
     New-Item -ItemType Junction -Path $link -Target $outside | Out-Null
 
     try {
@@ -308,33 +308,33 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
     $environment = Get-ModuleFixtureEnvironment $root
     $moduleDirectory = Join-Path $root 'home\Documents\PowerShell\Modules\Fixture'
 
-    $plan = Invoke-Nw -Root $root -Arguments @('plan', '-Yes') -Environment $environment
+    $plan = Invoke-Vitra -Root $root -Arguments @('plan', '-Yes') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Switch installs PowerShell module .Fixture. version .1.0.'
     Assert-Match $plan.Output 'PowerShell\\Modules\\Fixture'
     Assert-Match $plan.Output 'WindowsPowerShell\\Modules\\Fixture'
     Assert-NoMatch $plan.Log 'winget configure -f|chezmoi apply'
     Assert-True (-not (Test-Path -LiteralPath $moduleDirectory)) 'Plan installed a module.'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment) 'is missing from'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'is missing from'
 
     Assert-Success (Invoke-TestModuleSwitch $root)
     $staging = Join-Path $moduleDirectory ('1.0.tmp-' + ('a' * 32))
-    New-NwDirectory $staging
+    New-VitraDirectory $staging
     Set-TestFile (Join-Path $moduleDirectory '1.0.0\Fixture.psd1') "@{ ModuleVersion = '1.0.0' }"
-    $plan = Invoke-Nw -Root $root -Arguments @('plan', '-Yes') -Environment $environment
+    $plan = Invoke-Vitra -Root $root -Arguments @('plan', '-Yes') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Stale module staging directory'
     Assert-Match $plan.Output 'has a higher version .1.0.0.'
-    $health = Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment
+    $health = Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment
     Assert-Success $health
     Assert-Match $health.Output 'note +modules +Stale module staging directory'
     Assert-Match $health.Output 'has a higher version .1.0.0.'
     Assert-True (Test-Path -LiteralPath $staging) 'Plan or checkhealth deleted stale staging.'
 
     Remove-Item -LiteralPath (Join-Path $moduleDirectory '1.0\Fixture.psd1')
-    $plan = Invoke-Nw -Root $root -Arguments @('plan', '-Yes') -Environment $environment
+    $plan = Invoke-Vitra -Root $root -Arguments @('plan', '-Yes') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Switch stops: .*'
     Assert-Match $plan.Output 'without a regular'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment) 'without a regular'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'without a regular'
 }

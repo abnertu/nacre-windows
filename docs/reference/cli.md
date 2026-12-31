@@ -1,9 +1,9 @@
 # CLI reference
 
-Generated from `nacre help` by `scripts/docs.ps1`. Do not edit it.
+Generated from `vitra help` by `scripts/docs.ps1`. Do not edit it.
 
 ```text
-usage: nacre <command> [arguments] [-OverrideCore <path>]
+usage: vitra <command> [arguments] [-OverrideCore <path>]
 
 Deployment
   plan                   show what switch would change; changes nothing
@@ -37,10 +37,10 @@ Source
 
 -Yes accepts the WinGet configuration agreement and applies home files
 without a prompt. In upgrade self, it switches without a question.
-In uninstall, it deletes the state of nacre-windows.
+In uninstall, it deletes the state of Vitra.
 A command stops at an option that it does not use.
 -OverrideCore runs a local core checkout instead of the pinned core.
 
-The nacre function of the core profile runs the machine's nacre.ps1 from
-any directory. The checkout is NACRE_DIR, else ~/.config/nacre.
+The vitra function of the core profile runs the machine's vitra.ps1 from
+any directory. The checkout is VITRA_DIR, else ~/.config/vitra.
 ```

@@ -17,13 +17,13 @@ function New-TestLockMachine {
 
 function Invoke-TestLock {
     param([string]$Root, [string[]]$Arguments, [hashtable]$Environment = @{})
-    $Environment['NACRE_WINDOWS_GALLERY'] = Join-Path $Root 'gallery'
-    return (Invoke-Nw -Root $Root -Arguments (@('lock') + $Arguments) -Environment $Environment)
+    $Environment['VITRA_GALLERY'] = Join-Path $Root 'gallery'
+    return (Invoke-Vitra -Root $Root -Arguments (@('lock') + $Arguments) -Environment $Environment)
 }
 
 function Read-TestLock {
     param([string]$Root)
-    return (Read-NwJson (Join-Path $Root 'machine\nacre-windows.lock.json'))
+    return (Read-VitraJson (Join-Path $Root 'machine\vitra.lock.json'))
 }
 
 function Read-TestPackage {
@@ -31,29 +31,29 @@ function Read-TestPackage {
     $Package['Gallery'] = Join-Path $Root 'gallery'
     if (-not $Package.ContainsKey('Id')) { $Package['Id'] = 'Foo' }
     if (-not $Package.ContainsKey('Version')) { $Package['Version'] = '1.0' }
-    return (Read-NwModulePackage (New-TestModulePackage @Package))
+    return (Read-VitraModulePackage (New-TestModulePackage @Package))
 }
 
-$script:TestCoreLock = "{ `"Core`": { `"Repo`": `"abnertu/nacre-windows`", `"Rev`": `"$('c' * 40)`", `"Sha256`": `"$('d' * 64)`" } }"
+$script:TestCoreLock = "{ `"Core`": { `"Repo`": `"abnertu/vitra`", `"Rev`": `"$('c' * 40)`", `"Sha256`": `"$('d' * 64)`" } }"
 
 Test 'lock waits while the machine wrapper writes the core pin' {
     $root = New-TestLockMachine -Modules 'foo = $true' -Lock $script:TestCoreLock
     New-TestModulePackage -Gallery (Join-Path $root 'gallery') -Id 'Foo' -Version '1.0' | Out-Null
-    $path = Join-Path $root 'machine\nacre-windows.lock.json'
-    # The name that Write-CorePin in templates/machine/nacre.ps1 gives its mutex.
+    $path = Join-Path $root 'machine\vitra.lock.json'
+    # The name that Write-CorePin in templates/machine/vitra.ps1 gives its mutex.
     # The full path has no short names, such as RUNNER~1 in a temporary directory.
-    $mutex = New-Object Threading.Mutex($false, "Global\nacre-windows-lock-$(Get-NwTextSha256 ([IO.Path]::GetFullPath($path).ToUpperInvariant()))")
+    $mutex = New-Object Threading.Mutex($false, "Global\vitra-lock-$(Get-VitraTextSha256 ([IO.Path]::GetFullPath($path).ToUpperInvariant()))")
     [void]$mutex.WaitOne()
     $run = $null
 
     try {
-        $run = Start-Nw -Root $root -Name 'lock' -Arguments @('lock', 'foo') -Environment @{ NACRE_WINDOWS_GALLERY = (Join-Path $root 'gallery') }
-        Wait-TestText (Join-Path $root 'lock.txt') 'Another nacre-windows run'
+        $run = Start-Vitra -Root $root -Name 'lock' -Arguments @('lock', 'foo') -Environment @{ VITRA_GALLERY = (Join-Path $root 'gallery') }
+        Wait-TestText (Join-Path $root 'lock.txt') 'Another Vitra run'
         Assert-True (-not (Read-TestLock $root).ContainsKey('Modules')) 'lock wrote while the wrapper held the mutex.'
     } finally {
         $mutex.ReleaseMutex()
         $mutex.Dispose()
-        if ($run) { Wait-Nw $run }
+        if ($run) { Wait-Vitra $run }
     }
 
     Assert-True ((Read-TestLock $root)['Modules'].ContainsKey('Foo')) "lock wrote no pin: $(Read-TestText (Join-Path $root 'lock.txt'))"
@@ -74,7 +74,7 @@ Test 'lock pins the canonical Id, the newest stable version, the checksum, editi
     Assert-True ($id.Count -eq 1 -and $id[0] -ceq 'Foo') "The pin key is '$($id -join ', ')'."
     $pin = $lock['Modules']['Foo']
     Assert-True ($pin['Version'] -eq '1.2.0' -and $pin['ModuleVersion'] -eq '1.2') "The pin is $($pin['Version']) / $($pin['ModuleVersion'])."
-    Assert-True ($pin['Sha256'] -eq (Get-NwFileSha256 $path)) 'The pin has another checksum.'
+    Assert-True ($pin['Sha256'] -eq (Get-VitraFileSha256 $path)) 'The pin has another checksum.'
     Assert-True (($pin['Editions'] -join ',') -ceq 'Core') "The editions are $($pin['Editions'] -join ',')."
     Assert-True ($pin['RequireLicenseAcceptance'] -eq $false) 'The license flag is set.'
     Assert-True (($pin['Dependencies']['Bar'] -join ' ') -ceq '[1.0, ) [1.0,2.0)') "Bar has $($pin['Dependencies']['Bar'] -join ' ')."
@@ -131,7 +131,7 @@ Test 'lock fails and keeps the lock for a package that does not match or a pin o
         $package['Version'] = '1.0'
         New-TestModulePackage @package | Out-Null
         Assert-Failure (Invoke-TestLock -Root $root -Arguments @('Foo')) $case.Pattern
-        Assert-True ((Read-TestText (Join-Path $root 'machine\nacre-windows.lock.json')) -eq $script:TestCoreLock) 'A failed lock changed the lock file.'
+        Assert-True ((Read-TestText (Join-Path $root 'machine\vitra.lock.json')) -eq $script:TestCoreLock) 'A failed lock changed the lock file.'
     }
 }
 
@@ -144,7 +144,7 @@ Test 'lock fails and keeps the lock when the resulting pins miss a dependency ra
     Assert-Failure $result "Module 'Foo' needs 'Bar' in \[1\.0,2\.0\)"
     Assert-Match $result.Output 'pinned at 2\.0'
     Assert-Match $result.Output '-Version'
-    Assert-True ((Read-TestText (Join-Path $root 'machine\nacre-windows.lock.json')) -eq $lockText) 'A failed lock changed the lock file.'
+    Assert-True ((Read-TestText (Join-Path $root 'machine\vitra.lock.json')) -eq $lockText) 'A failed lock changed the lock file.'
 }
 
 Test 'a failed lock leaves no file in TEMP' {
@@ -172,8 +172,8 @@ Test 'lock leaves a dependency without a pin or not enabled to build' {
         Bar = @{ Version = '2.0'; Dependencies = @{} }
     }
 
-    Assert-True ((Get-NwDependencyRangeErrors -Config $config -Pins $pins -NewIds @()).Count -eq 0) 'A run without new module pins checked a range.'
-    Assert-True ((Get-NwDependencyRangeErrors -Config $config -Pins $pins -NewIds @('bar')).Count -eq 1) 'A new dependency pin was not checked.'
+    Assert-True ((Get-VitraDependencyRangeErrors -Config $config -Pins $pins -NewIds @()).Count -eq 0) 'A run without new module pins checked a range.'
+    Assert-True ((Get-VitraDependencyRangeErrors -Config $config -Pins $pins -NewIds @('bar')).Count -eq 1) 'A new dependency pin was not checked.'
 }
 
 Test 'lock checks the names and options before any pin' {
@@ -183,30 +183,30 @@ Test 'lock checks the names and options before any pin' {
         Modules = @{ Foo = @{ Enable = $true }; both = @{ Enable = $true } }
     }
 
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Foo') -Rev 'main' } '-Rev needs exactly one source or tool name'
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Neovim') -Version '1.0' } '-Version needs exactly one module name'
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Neovim') -Rev 'main' -Version '1.0' } '-Rev and -Version cannot be used together'
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('BOTH') } "'BOTH' is the name of more than one enabled source and module"
-    Assert-Throws { Assert-NwLockArguments -Config $config -Names @('Off') } "'Off' is not an enabled source, tool or module"
-    $targets = Assert-NwLockArguments -Config $config -Names @('foo') -Version '2.4'
+    Assert-Throws { Assert-VitraLockArguments -Config $config -Names @('Foo') -Rev 'main' } '-Rev needs exactly one source or tool name'
+    Assert-Throws { Assert-VitraLockArguments -Config $config -Names @('Neovim') -Version '1.0' } '-Version needs exactly one module name'
+    Assert-Throws { Assert-VitraLockArguments -Config $config -Names @('Neovim') -Rev 'main' -Version '1.0' } '-Rev and -Version cannot be used together'
+    Assert-Throws { Assert-VitraLockArguments -Config $config -Names @('BOTH') } "'BOTH' is the name of more than one enabled source and module"
+    Assert-Throws { Assert-VitraLockArguments -Config $config -Names @('Off') } "'Off' is not an enabled source, tool or module"
+    $targets = Assert-VitraLockArguments -Config $config -Names @('foo') -Version '2.4'
     Assert-True ($targets.Count -eq 1 -and $targets[0].Kind -eq 'Module' -and $targets[0].Key -ceq 'Foo') 'The module target is wrong.'
 }
 
 Test 'a source revision resolves a ref to the pinned commit' {
     & {
-        function Resolve-NwGitHubRev {
+        function Resolve-VitraGitHubRev {
             param([string]$Repo, [string]$Ref)
             Assert-True ($Ref -ceq 'main') 'The source ref did not reach the resolver.'
             return ('c' * 40)
         }
 
-        function Save-NwGitHubFile {
+        function Save-VitraGitHubFile {
             param([string]$Uri, [string]$OutFile)
             Assert-True ($Uri.Contains('c' * 40)) 'The archive was requested by ref instead of commit.'
             [IO.File]::WriteAllText($OutFile, 'fixture archive')
         }
 
-        $pin = Get-NwArchivePin -Repo 'fixture/source' -Rev 'main'
+        $pin = Get-VitraArchivePin -Repo 'fixture/source' -Rev 'main'
         Assert-True ($pin['Rev'] -ceq ('c' * 40)) 'The lock would store a mutable ref.'
     }
 }
@@ -222,12 +222,12 @@ Test 'lock pins a tool to the newest release or to a named one' {
     }
 
     try {
-        Assert-Success (Invoke-Nw -Root $root -Arguments @('lock', 'Fixture') -Environment $web.Environment)
+        Assert-Success (Invoke-Vitra -Root $root -Arguments @('lock', 'Fixture') -Environment $web.Environment)
         $pin = (Read-TestLock $root)['Tools']['Fixture']
-        Assert-True ($pin['Tag'] -ceq 'v2.0' -and $pin['Sha256'] -ceq (Get-NwTextSha256 'new')) 'lock did not pin the newest release.'
-        Assert-Success (Invoke-Nw -Root $root -Arguments @('lock', 'Fixture', '-Rev', 'v1.0') -Environment $web.Environment)
+        Assert-True ($pin['Tag'] -ceq 'v2.0' -and $pin['Sha256'] -ceq (Get-VitraTextSha256 'new')) 'lock did not pin the newest release.'
+        Assert-Success (Invoke-Vitra -Root $root -Arguments @('lock', 'Fixture', '-Rev', 'v1.0') -Environment $web.Environment)
         $pin = (Read-TestLock $root)['Tools']['Fixture']
-        Assert-True ($pin['Tag'] -ceq 'v1.0' -and $pin['Sha256'] -ceq (Get-NwTextSha256 'old')) 'lock did not pin the named release.'
+        Assert-True ($pin['Tag'] -ceq 'v1.0' -and $pin['Sha256'] -ceq (Get-VitraTextSha256 'old')) 'lock did not pin the named release.'
     } finally {
         Stop-TestWeb $web
     }
@@ -246,7 +246,7 @@ Test 'module lock preserves JSON strings and fractional metadata' {
     Assert-True ($metadata['Ratio'] -eq 0.125) 'lock changed the ratio.'
 }
 
-Test 'Read-NwLock rejects malformed module pins and reads locks without modules' {
+Test 'Read-VitraLock rejects malformed module pins and reads locks without modules' {
     $root = New-TestRoot
     $path = Join-Path $root 'lock.json'
     $good = "`"Version`": `"2.4`", `"ModuleVersion`": `"2.4`", `"Sha256`": `"$('a' * 64)`", `"Editions`": [`"Core`"], `"RequireLicenseAcceptance`": false"
@@ -268,16 +268,16 @@ Test 'Read-NwLock rejects malformed module pins and reads locks without modules'
 
     foreach ($modules in $bad) {
         Set-TestFile $path "{ $modules }"
-        Assert-Throws { Read-NwLock $path } 'invalid (module pin|lock)'
+        Assert-Throws { Read-VitraLock $path } 'invalid (module pin|lock)'
     }
 
     Set-TestFile $path "{ `"Modules`": { `"Foo`": { $good, `"Dependencies`": { `"Bar`": [`"(,3.0)`", `"[1.0, )`"] } } } }"
-    Assert-True ((Read-NwLock $path)['Modules']['Foo']['Version'] -eq '2.4') 'A valid pin was rejected.'
+    Assert-True ((Read-VitraLock $path)['Modules']['Foo']['Version'] -eq '2.4') 'A valid pin was rejected.'
     Set-TestFile $path '[{"Modules":{}}]'
-    Assert-Throws { Read-NwLock $path } 'not a JSON object'
+    Assert-Throws { Read-VitraLock $path } 'not a JSON object'
     Set-TestFile $path '{ "Sources": {} }'
-    Assert-True ((Read-NwLock $path)['Modules'].Count -eq 0) 'A lock without Modules has modules.'
-    Assert-True ((Read-NwLock (Join-Path $root 'none.json'))['Modules'].Count -eq 0) 'A missing lock has modules.'
+    Assert-True ((Read-VitraLock $path)['Modules'].Count -eq 0) 'A lock without Modules has modules.'
+    Assert-True ((Read-VitraLock (Join-Path $root 'none.json'))['Modules'].Count -eq 0) 'A missing lock has modules.'
 }
 
 Test 'the machine wrapper forwards an explicit Gallery module version' {
@@ -285,10 +285,10 @@ Test 'the machine wrapper forwards an explicit Gallery module version' {
     $gallery = Join-Path $root 'gallery'
     New-TestModulePackage -Gallery $gallery -Id 'Foo' -Version '1.0' | Out-Null
     New-TestModulePackage -Gallery $gallery -Id 'Foo' -Version '2.0' | Out-Null
-    $wrapper = Join-Path $root 'machine\nacre.ps1'
-    Copy-Item -LiteralPath (Join-Path $script:CoreRoot 'templates\machine\nacre.ps1') -Destination $wrapper
-    Assert-Success (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', 'Foo', '-OverrideCore', $script:CoreRoot, '-Version', '1.0') -Environment @{ NACRE_WINDOWS_GALLERY = $gallery })
+    $wrapper = Join-Path $root 'machine\vitra.ps1'
+    Copy-Item -LiteralPath (Join-Path $script:CoreRoot 'templates\machine\vitra.ps1') -Destination $wrapper
+    Assert-Success (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', 'Foo', '-OverrideCore', $script:CoreRoot, '-Version', '1.0') -Environment @{ VITRA_GALLERY = $gallery })
     Assert-True ((Read-TestLock $root)['Modules']['Foo']['Version'] -ceq '1.0') 'The wrapper pinned the latest version.'
     $similar = 'F' + [char]0x00AD + 'oo'
-    Assert-Failure (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', $similar, '-OverrideCore', $script:CoreRoot) -Environment @{ NACRE_WINDOWS_GALLERY = $gallery }) 'not an enabled source, tool or module'
+    Assert-Failure (Invoke-TestScript -Root $root -Script $wrapper -Arguments @('lock', $similar, '-OverrideCore', $script:CoreRoot) -Environment @{ VITRA_GALLERY = $gallery }) 'not an enabled source, tool or module'
 }

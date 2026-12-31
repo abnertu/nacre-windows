@@ -28,7 +28,7 @@ param(
     [switch]$Rehearse,
 
     # The download cache. Each run checks each file against tools.psd1.
-    [string]$Tools = (Join-Path ([IO.Path]::GetTempPath()) 'nacre-windows-demo-tools'),
+    [string]$Tools = (Join-Path ([IO.Path]::GetTempPath()) 'vitra-demo-tools'),
 
     [ValidateRange(1, 120)]
     [int]$TimeoutMinutes = 30
@@ -38,7 +38,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $account = 'abnertu'
-$url = "https://github.com/$account/nacre-windows"
+$url = "https://github.com/$account/vitra"
 $core = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
 $gif = Join-Path $core 'docs\assets\demo.gif'
 $sandbox = Join-Path $env:SystemRoot 'System32\WindowsSandbox.exe'
@@ -97,7 +97,7 @@ foreach ($name in $pins.Keys) {
     if ($hash -ne $pinned) { throw "$name has the checksum $hash." }
 }
 
-$work = Join-Path ([IO.Path]::GetTempPath()) ('nacre-windows-demo-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path ([IO.Path]::GetTempPath()) ('vitra-demo-' + [guid]::NewGuid().ToString('N'))
 $in = Join-Path $work 'in'
 $out = Join-Path $work 'out'
 New-Item -ItemType Directory -Path $in, $out | Out-Null

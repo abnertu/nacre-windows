@@ -1,16 +1,16 @@
-# Install or upgrade nacre-windows. Run the newest release's copy:
-#   irm https://github.com/abnertu/nacre-windows/releases/latest/download/install.ps1 | iex
+# Install or upgrade Vitra. Run the newest release's copy:
+#   irm https://github.com/abnertu/vitra/releases/latest/download/install.ps1 | iex
 #
-# Without a machine repository, it clones NACRE_REPO into the checkout, or
+# Without a machine repository, it clones VITRA_REPO into the checkout, or
 # creates one from the release's template. Then it runs the release's
 # template wrapper: upgrade self for that machine, which pins the newest core
 # on the machine's channel, plans, asks and switches.
 #
 # Environment:
-#   NACRE_REPO  machine repository to clone into a new checkout
-#   NACRE_DIR   checkout; default ~/.config/nacre. The machine is the
+#   VITRA_REPO  machine repository to clone into a new checkout
+#   VITRA_DIR   checkout; default ~/.config/vitra. The machine is the
 #               checkout or its windows/ subdirectory.
-#   NACRE_YES   1: switch without a question
+#   VITRA_YES   1: switch without a question
 #
 # Everything runs in one script block, so `iex` leaves the caller's session,
 # preferences and strict mode as they were.
@@ -34,7 +34,7 @@
     function Invoke-GitHubJson {
         param([string]$Api, [string]$Path)
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'nacre-windows' }
+        $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'vitra' }
         $content = (Invoke-WebRequest -UseBasicParsing -Uri "$Api/$Path" -Headers $headers).Content
         if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
         return (ConvertFrom-Json ([string]$content))
@@ -43,13 +43,13 @@
     $temporary = $null
 
     try {
-        $repo = 'abnertu/nacre-windows'
+        $repo = 'abnertu/vitra'
         $api = 'https://api.github.com'
-        if ($env:NACRE_WINDOWS_GITHUB_API) { $api = $env:NACRE_WINDOWS_GITHUB_API.TrimEnd('/') }
+        if ($env:VITRA_GITHUB_API) { $api = $env:VITRA_GITHUB_API.TrimEnd('/') }
         $archiveBase = 'https://github.com'
-        if ($env:NACRE_WINDOWS_GITHUB_ARCHIVE) { $archiveBase = $env:NACRE_WINDOWS_GITHUB_ARCHIVE.TrimEnd('/') }
+        if ($env:VITRA_GITHUB_ARCHIVE) { $archiveBase = $env:VITRA_GITHUB_ARCHIVE.TrimEnd('/') }
         $userHome = $HOME
-        if ($env:NACRE_WINDOWS_HOME) { $userHome = $env:NACRE_WINDOWS_HOME }
+        if ($env:VITRA_HOME) { $userHome = $env:VITRA_HOME }
 
         # Preconditions, before any write.
         $winget = Get-Command winget -ErrorAction SilentlyContinue
@@ -62,14 +62,14 @@
 
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git is missing. Install Git, then run this again.' }
 
-        $checkout = $env:NACRE_DIR
-        if (-not $checkout) { $checkout = Join-Path (Join-Path $userHome '.config') 'nacre' }
+        $checkout = $env:VITRA_DIR
+        if (-not $checkout) { $checkout = Join-Path (Join-Path $userHome '.config') 'vitra' }
         # .NET resolves relative paths against another directory than PowerShell.
         $checkout = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($checkout)
         $machine = Find-Machine $checkout
 
         if (-not $machine -and (Test-Path -LiteralPath $checkout) -and @(Get-ChildItem -LiteralPath $checkout -Force).Count -gt 0) {
-            throw "'$checkout' is not empty and holds no machine.psd1, in it or in windows/. Set NACRE_DIR to another checkout."
+            throw "'$checkout' is not empty and holds no machine.psd1, in it or in windows/. Set VITRA_DIR to another checkout."
         }
 
         # The newest release: its template wrapper runs upgrade self.
@@ -77,7 +77,7 @@
         $tag = [string]$latest.tag_name
         $commit = [string](Invoke-GitHubJson $api "repos/$repo/commits/$([Uri]::EscapeDataString($tag))").sha
         if ($commit -notmatch '^[0-9a-f]{40}$') { throw "GitHub returned no commit for $repo $tag." }
-        $temporary = Join-Path ([IO.Path]::GetTempPath()) ('nacre-windows-install-' + [guid]::NewGuid().ToString('N'))
+        $temporary = Join-Path ([IO.Path]::GetTempPath()) ('vitra-install-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $temporary | Out-Null
         $archive = Join-Path $temporary 'core.tar.gz'
         $progress = $ProgressPreference
@@ -98,12 +98,12 @@
         Get-ChildItem -LiteralPath $release[0].FullName -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
 
         if (-not $machine) {
-            if ($env:NACRE_REPO) {
-                Write-Host "Cloning $env:NACRE_REPO into $checkout"
-                & git clone --quiet $env:NACRE_REPO $checkout
-                if ($LASTEXITCODE -ne 0) { throw "git clone $env:NACRE_REPO failed with exit code $LASTEXITCODE." }
+            if ($env:VITRA_REPO) {
+                Write-Host "Cloning $env:VITRA_REPO into $checkout"
+                & git clone --quiet $env:VITRA_REPO $checkout
+                if ($LASTEXITCODE -ne 0) { throw "git clone $env:VITRA_REPO failed with exit code $LASTEXITCODE." }
                 $machine = Find-Machine $checkout
-                if (-not $machine) { throw "$env:NACRE_REPO holds no machine.psd1, at its root or in windows/." }
+                if (-not $machine) { throw "$env:VITRA_REPO holds no machine.psd1, at its root or in windows/." }
             } else {
                 Write-Host "Creating a machine repository from the $tag template in $checkout"
                 New-Item -ItemType Directory -Force -Path $checkout | Out-Null
@@ -114,7 +114,7 @@
                 if ($LASTEXITCODE -ne 0) { throw "git add failed with exit code $LASTEXITCODE." }
                 $machine = $checkout
             }
-        } elseif ($env:NACRE_REPO) {
+        } elseif ($env:VITRA_REPO) {
             $origin = ''
 
             if (Test-Path -LiteralPath (Join-Path $checkout '.git')) {
@@ -122,23 +122,23 @@
                 $origin = (@(& git -C $checkout config --get remote.origin.url) -join '').Trim()
             }
 
-            if ($origin -ne $env:NACRE_REPO) { Write-Warning "$checkout has origin '$origin', not NACRE_REPO '$env:NACRE_REPO'. Upgrading it." }
+            if ($origin -ne $env:VITRA_REPO) { Write-Warning "$checkout has origin '$origin', not VITRA_REPO '$env:VITRA_REPO'. Upgrading it." }
         }
 
-        $wrapper = Join-Path $template 'nacre.ps1'
-        $own = Join-Path $machine 'nacre.ps1'
+        $wrapper = Join-Path $template 'vitra.ps1'
+        $own = Join-Path $machine 'vitra.ps1'
 
         if (-not (Test-Path -LiteralPath $own) -or ([IO.File]::ReadAllText($own).Replace("`r`n", "`n") -ne [IO.File]::ReadAllText($wrapper).Replace("`r`n", "`n"))) {
-            Write-Warning "$own differs from the $tag template. Copy $repo/templates/machine/nacre.ps1 at $tag over it."
+            Write-Warning "$own differs from the $tag template. Copy $repo/templates/machine/vitra.ps1 at $tag over it."
         }
 
         $policy = [string](Get-ExecutionPolicy)
 
         if (@('Unrestricted', 'RemoteSigned', 'Bypass') -contains $policy) {
-            # In this process, as the nacre profile function runs it: WinGet keeps
+            # In this process, as the vitra profile function runs it: WinGet keeps
             # this console's mode, so its progress, colors and encoding work.
             $wrapperArguments = @{ Command = 'upgrade'; Names = @('self'); MachineRoot = $machine }
-            if ($env:NACRE_YES -eq '1') { $wrapperArguments['Yes'] = $true }
+            if ($env:VITRA_YES -eq '1') { $wrapperArguments['Yes'] = $true }
             & $wrapper @wrapperArguments
             if ($LASTEXITCODE -ne 0) { throw "upgrade self failed with exit code $LASTEXITCODE." }
         } else {
@@ -147,7 +147,7 @@
             $nonInteractive = [Console]::IsInputRedirected -or @([Environment]::GetCommandLineArgs() | Where-Object { $_ -match '^-noni(n(t(e(r(a(c(t(i(v(e)?)?)?)?)?)?)?)?)?)?$' }).Count -gt 0
             if ($nonInteractive) { $arguments += '-NonInteractive' }
             $arguments += @('-File', $wrapper, 'upgrade', 'self', '-MachineRoot', $machine)
-            if ($env:NACRE_YES -eq '1') { $arguments += '-Yes' }
+            if ($env:VITRA_YES -eq '1') { $arguments += '-Yes' }
             # The console host, also under the ISE: pwsh for 7, powershell.exe for 5.1.
             $shell = Join-Path $PSHOME 'powershell.exe'
             if ($PSVersionTable.PSEdition -eq 'Core') { $shell = (Get-Process -Id $PID).Path }
@@ -156,7 +156,7 @@
             if ($process.ExitCode -ne 0) { throw "upgrade self failed with exit code $($process.ExitCode)." }
         }
 
-        Write-Host "nacre-windows $tag is ready in $machine."
+        Write-Host "Vitra $tag is ready in $machine."
     } catch {
         Write-Error -ErrorRecord $_ -ErrorAction Continue
     } finally {

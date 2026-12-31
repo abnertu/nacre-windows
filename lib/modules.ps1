@@ -1,48 +1,48 @@
 # Evaluate CurrentUser module destinations before any deployment changes.
 Set-StrictMode -Version Latest
 
-$script:NwModuleEditionFolders = @{ Core = 'PowerShell'; Desktop = 'WindowsPowerShell' }
+$script:VitraModuleEditionFolders = @{ Core = 'PowerShell'; Desktop = 'WindowsPowerShell' }
 
-$script:NwStagingName = '^[0-9]+(\.[0-9]+){1,3}\.tmp-[0-9a-f]{32}\z'
+$script:VitraStagingName = '^[0-9]+(\.[0-9]+){1,3}\.tmp-[0-9a-f]{32}\z'
 
-function Get-NwDocumentsDirectory {
-    if (Test-NwAlternateHome) { return (Join-Path (Get-NwHomeRoot) 'Documents') }
+function Get-VitraDocumentsDirectory {
+    if (Test-VitraAlternateHome) { return (Join-Path (Get-VitraHomeRoot) 'Documents') }
     return [Environment]::GetFolderPath('MyDocuments')
 }
 
-function Get-NwModulePathItem {
+function Get-VitraModulePathItem {
     param([string]$Path)
     try { return (Get-Item -LiteralPath $Path -Force -ErrorAction Stop) } catch [System.Management.Automation.ItemNotFoundException] { return $null }
 }
 
-function Test-NwModulePathLink {
+function Test-VitraModulePathLink {
     param($Item)
     return ($null -ne $Item -and $Item.LinkType -in 'SymbolicLink', 'Junction')
 }
 
-function Test-NwWindowsAbsolutePath {
+function Test-VitraWindowsAbsolutePath {
     param([string]$Path)
     return ($Path -match '^(?:[A-Za-z]:\\|\\\\(?![?.]\\)[^\\]+\\[^\\]+(?:\\|\z))')
 }
 
 # Keep each spelling along the path. A link out of a managed directory does
 # not let a second owner take a target inside it.
-function Resolve-NwPath {
+function Resolve-VitraPath {
     param([string]$Path, [switch]$PreserveLeaf, [switch]$RequireLinkTargets, [hashtable]$Budget = @{ Links = 32 })
     $full = [IO.Path]::GetFullPath($Path)
     $candidates = @($full)
     $root = [IO.Path]::GetPathRoot($full)
     $parts = @($full.Substring($root.Length).Split('\', [StringSplitOptions]::RemoveEmptyEntries))
     $cursor = $root
-    $item = Get-NwModulePathItem $root
+    $item = Get-VitraModulePathItem $root
     $limit = $parts.Count - [int]$PreserveLeaf.IsPresent
 
     for ($i = 0; $i -lt $limit; $i++) {
         $cursor = [IO.Path]::Combine($cursor, $parts[$i])
-        $item = Get-NwModulePathItem $cursor
+        $item = Get-VitraModulePathItem $cursor
         if ($null -eq $item) { break }
 
-        if (-not (Test-NwModulePathLink $item)) {
+        if (-not (Test-VitraModulePathLink $item)) {
             if ($i -lt ($parts.Count - 1) -and -not $item.PSIsContainer) { throw "'$cursor' is a file. A directory is required." }
             continue
         }
@@ -58,8 +58,8 @@ function Resolve-NwPath {
             $target = [IO.Path]::Combine([IO.Path]::GetDirectoryName($cursor), $target)
         }
 
-        if (-not (Test-NwWindowsAbsolutePath $target)) { throw "'$cursor' links to an incomplete path '$target'." }
-        $resolved = Resolve-NwPath -Path $target -RequireLinkTargets:$RequireLinkTargets -Budget $Budget
+        if (-not (Test-VitraWindowsAbsolutePath $target)) { throw "'$cursor' links to an incomplete path '$target'." }
+        $resolved = Resolve-VitraPath -Path $target -RequireLinkTargets:$RequireLinkTargets -Budget $Budget
         $suffix = (($parts | Select-Object -Skip ($i + 1)) -join '\')
         $candidates += @($resolved.Candidates | ForEach-Object { [IO.Path]::Combine($_, $suffix) })
 
@@ -74,25 +74,25 @@ function Resolve-NwPath {
 
         if (-not $resolved.Item.PSIsContainer) { throw "'$cursor' does not link to a directory." }
 
-        $rest = Resolve-NwPath -Path ([IO.Path]::Combine($resolved.Path, $suffix)) -PreserveLeaf:$PreserveLeaf -RequireLinkTargets:$RequireLinkTargets -Budget $Budget
+        $rest = Resolve-VitraPath -Path ([IO.Path]::Combine($resolved.Path, $suffix)) -PreserveLeaf:$PreserveLeaf -RequireLinkTargets:$RequireLinkTargets -Budget $Budget
         return @{ Path = $rest.Path; Candidates = ($candidates + $rest.Candidates); Item = $rest.Item }
     }
 
     return @{ Path = $full; Candidates = $candidates; Item = $item }
 }
 
-function Get-NwModuleRoots {
+function Get-VitraModuleRoots {
     param([string]$Documents)
     $Documents = $Documents.Replace('/', '\')
 
-    if (-not (Test-NwWindowsAbsolutePath $Documents)) {
+    if (-not (Test-VitraWindowsAbsolutePath $Documents)) {
         throw "Documents must be a fully qualified directory for PowerShell modules. Found '$Documents'."
     }
 
-    $resolved = Resolve-NwPath $Documents -RequireLinkTargets
+    $resolved = Resolve-VitraPath $Documents -RequireLinkTargets
 
     if ($null -eq $resolved.Item) {
-        if (-not (Test-NwAlternateHome)) { throw "Documents directory '$Documents' is unavailable." }
+        if (-not (Test-VitraAlternateHome)) { throw "Documents directory '$Documents' is unavailable." }
     } elseif (-not $resolved.Item.PSIsContainer) {
         throw "Documents '$Documents' is a file. A directory is required."
     }
@@ -100,32 +100,32 @@ function Get-NwModuleRoots {
     return $resolved
 }
 
-function Test-NwModuleManifest {
+function Test-VitraModuleManifest {
     param([string]$Path, [string]$Id)
-    $item = Get-NwModulePathItem ([IO.Path]::Combine($Path, "$Id.psd1"))
-    return ($null -ne $item -and -not $item.PSIsContainer -and -not (Test-NwModulePathLink $item))
+    $item = Get-VitraModulePathItem ([IO.Path]::Combine($Path, "$Id.psd1"))
+    return ($null -ne $item -and -not $item.PSIsContainer -and -not (Test-VitraModulePathLink $item))
 }
 
-function Get-NwModuleTargets {
+function Get-VitraModuleTargets {
     param($Build)
-    $homeRoot = Get-NwHomeRoot
+    $homeRoot = Get-VitraHomeRoot
 
     foreach ($file in $Build.Receipt.Files) {
         $path = Join-Path $homeRoot ($file.Target -replace '/', '\')
-        $entry = Resolve-NwPath -Path $path -PreserveLeaf
-        $resolved = Resolve-NwPath $path
+        $entry = Resolve-VitraPath -Path $path -PreserveLeaf
+        $resolved = Resolve-VitraPath $path
         @{ Kind = 'Home file'; Target = $file.Target; Paths = ($entry.Candidates + $resolved.Candidates) }
     }
 
-    foreach ($id in (Get-NwSortedKeys $Build.Targets)) {
+    foreach ($id in (Get-VitraSortedKeys $Build.Targets)) {
         $target = $Build.Targets[$id]
         $path = Join-Path $homeRoot ($target -replace '/', '\')
-        $resolved = Resolve-NwPath -Path $path -PreserveLeaf:($Build.Links.ContainsKey($id))
+        $resolved = Resolve-VitraPath -Path $path -PreserveLeaf:($Build.Links.ContainsKey($id))
         @{ Kind = 'Source target'; Target = $target; Paths = $resolved.Candidates }
     }
 }
 
-function Test-NwModulePathOverlap {
+function Test-VitraModulePathOverlap {
     param([string[]]$Targets, [string[]]$ModuleDirectories)
 
     foreach ($directory in $ModuleDirectories) {
@@ -133,7 +133,7 @@ function Test-NwModulePathOverlap {
 
         foreach ($target in $Targets) {
             $targetPath = $target.Replace('\', '/')
-            if ((Test-NwPathWithin $targetPath $modulePath) -or (Test-NwPathWithin $modulePath $targetPath)) { return $true }
+            if ((Test-VitraPathWithin $targetPath $modulePath) -or (Test-VitraPathWithin $modulePath $targetPath)) { return $true }
         }
     }
 
@@ -142,26 +142,26 @@ function Test-NwModulePathOverlap {
 
 # Shared observation for switch, plan and checkhealth. Only blocking issues stop a
 # switch. Missing versions are work for switch, and staging is retry state.
-function Get-NwModuleState {
+function Get-VitraModuleState {
     param($Build, [string]$Documents)
     $state = @{ Documents = $null; Blocking = @(); Warnings = @(); Installs = @(); Staging = @() }
     if ($Build.Modules.Count -eq 0) { return $state }
-    if (-not $PSBoundParameters.ContainsKey('Documents')) { $Documents = Get-NwDocumentsDirectory }
+    if (-not $PSBoundParameters.ContainsKey('Documents')) { $Documents = Get-VitraDocumentsDirectory }
 
     try {
-        $resolved = Get-NwModuleRoots $Documents
+        $resolved = Get-VitraModuleRoots $Documents
         $state.Documents = $resolved.Path
-        $targets = @(Get-NwModuleTargets $Build)
+        $targets = @(Get-VitraModuleTargets $Build)
     } catch {
         $state.Blocking += $_.Exception.Message
         return $state
     }
 
-    foreach ($id in (Get-NwSortedKeys $Build.Modules)) {
+    foreach ($id in (Get-VitraSortedKeys $Build.Modules)) {
         $pin = $Build.Modules[$id]
 
         foreach ($edition in $pin.Editions) {
-            $parts = @($script:NwModuleEditionFolders[$edition], 'Modules', $id, $pin.ModuleVersion)
+            $parts = @($script:VitraModuleEditionFolders[$edition], 'Modules', $id, $pin.ModuleVersion)
             $moduleDirectory = [IO.Path]::Combine($state.Documents, $parts[0], $parts[1], $id)
             $versionPath = [IO.Path]::Combine($moduleDirectory, $pin.ModuleVersion)
 
@@ -171,22 +171,22 @@ function Get-NwModuleState {
 
                 foreach ($part in $parts) {
                     $cursor = [IO.Path]::Combine($cursor, $part)
-                    $item = Get-NwModulePathItem $cursor
+                    $item = Get-VitraModulePathItem $cursor
                     if ($null -eq $item) { break }
 
-                    if (-not $item.PSIsContainer -or (Test-NwModulePathLink $item)) {
+                    if (-not $item.PSIsContainer -or (Test-VitraModulePathLink $item)) {
                         throw "'$cursor' is a file or link. The module path requires a directory."
                     }
                 }
 
-                if ($null -ne $item -and -not (Test-NwModuleManifest -Path $versionPath -Id $id)) {
+                if ($null -ne $item -and -not (Test-VitraModuleManifest -Path $versionPath -Id $id)) {
                     throw "'$versionPath' exists without a regular '$id.psd1' manifest."
                 }
 
                 $aliases = @($resolved.Candidates | ForEach-Object { [IO.Path]::Combine($_, $parts[0], $parts[1], $id) })
 
                 foreach ($target in $targets) {
-                    if (Test-NwModulePathOverlap -Targets $target.Paths -ModuleDirectories $aliases) {
+                    if (Test-VitraModulePathOverlap -Targets $target.Paths -ModuleDirectories $aliases) {
                         $state.Blocking += "$($target.Kind) '$($target.Target)' overlaps the module directory '$moduleDirectory'."
                     }
                 }
@@ -198,11 +198,11 @@ function Get-NwModuleState {
                 if (-not [IO.Directory]::Exists($moduleDirectory)) { continue }
 
                 foreach ($child in Get-ChildItem -LiteralPath $moduleDirectory -Directory -Force) {
-                    if ($child.Name -cmatch $script:NwStagingName) {
+                    if ($child.Name -cmatch $script:VitraStagingName) {
                         $state.Staging += $child
                         $state.Warnings += "Stale module staging directory '$($child.FullName)'. Switch removes it."
-                    } elseif ((Test-NwVersionText $child.Name) -and [version]$child.Name -gt [version]$pin.ModuleVersion -and
-                        (Test-NwModuleManifest -Path $child.FullName -Id $id)) {
+                    } elseif ((Test-VitraVersionText $child.Name) -and [version]$child.Name -gt [version]$pin.ModuleVersion -and
+                        (Test-VitraModuleManifest -Path $child.FullName -Id $id)) {
                         $state.Warnings += "PowerShell module '$id' has a higher version '$($child.Name)' in '$moduleDirectory'. It loads before '$($pin.ModuleVersion)'."
                     }
                 }
@@ -215,14 +215,14 @@ function Get-NwModuleState {
     return $state
 }
 
-function Remove-NwStagingEntry {
+function Remove-VitraStagingEntry {
     param([IO.FileSystemInfo]$Item)
 
     if ($Item.Attributes -band [IO.FileAttributes]::Directory) {
         # A reparse directory is a leaf for cleanup, including when it is
         # inside a real staging directory.
         if (-not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            foreach ($child in $Item.EnumerateFileSystemInfos()) { Remove-NwStagingEntry $child }
+            foreach ($child in $Item.EnumerateFileSystemInfos()) { Remove-VitraStagingEntry $child }
         }
 
         [IO.Directory]::Delete($Item.FullName)
@@ -231,13 +231,13 @@ function Remove-NwStagingEntry {
     }
 }
 
-function Expand-NwModulePackage {
+function Expand-VitraModulePackage {
     param([IO.Compression.ZipArchive]$Zip, [string]$Staging)
     $prefix = [IO.Path]::GetFullPath($Staging).TrimEnd('\') + '\'
     $invalidCharacters = [IO.Path]::GetInvalidFileNameChars()
 
     foreach ($entry in $Zip.Entries) {
-        $name = Get-NwZipEntryName $entry
+        $name = Get-VitraZipEntryName $entry
         $directory = $name.EndsWith('/')
         $path = $name
         if ($directory) { $path = $path.Substring(0, $path.Length - 1) }
@@ -267,53 +267,53 @@ function Expand-NwModulePackage {
     }
 }
 
-function Install-NwModuleVersion {
+function Install-VitraModuleVersion {
     param($Install, [IO.Compression.ZipArchive]$Zip)
     $staging = $Install.VersionPath + '.tmp-' + [guid]::NewGuid().ToString('N')
-    [void](Get-NwRelativePath -Root $Install.ModuleDirectory -Path $staging)
+    [void](Get-VitraRelativePath -Root $Install.ModuleDirectory -Path $staging)
     [void][IO.Directory]::CreateDirectory($staging)
 
     try {
-        Expand-NwModulePackage -Zip $Zip -Staging $staging
+        Expand-VitraModulePackage -Zip $Zip -Staging $staging
 
-        if (-not (Test-NwModuleManifest -Path $staging -Id $Install.Id)) {
+        if (-not (Test-VitraModuleManifest -Path $staging -Id $Install.Id)) {
             throw "The staged module '$($Install.Id)' has no manifest."
         }
 
         try {
             [IO.Directory]::Move($staging, $Install.VersionPath)
         } catch {
-            $published = Get-NwModulePathItem $Install.VersionPath
+            $published = Get-VitraModulePathItem $Install.VersionPath
 
-            if ($null -eq $published -or -not $published.PSIsContainer -or (Test-NwModulePathLink $published) -or
-                -not (Test-NwModuleManifest -Path $Install.VersionPath -Id $Install.Id)) {
+            if ($null -eq $published -or -not $published.PSIsContainer -or (Test-VitraModulePathLink $published) -or
+                -not (Test-VitraModuleManifest -Path $Install.VersionPath -Id $Install.Id)) {
                 throw
             }
         }
 
         Write-Host "Installed PowerShell module '$($Install.Id)' to '$($Install.VersionPath)'."
     } finally {
-        $remaining = Get-NwModulePathItem $staging
-        if ($null -ne $remaining) { Remove-NwStagingEntry $remaining }
+        $remaining = Get-VitraModulePathItem $staging
+        if ($null -ne $remaining) { Remove-VitraStagingEntry $remaining }
     }
 }
 
-function Install-NwModules {
+function Install-VitraModules {
     param($State)
-    foreach ($directory in $State.Staging) { Remove-NwStagingEntry $directory }
+    foreach ($directory in $State.Staging) { Remove-VitraStagingEntry $directory }
 
     foreach ($group in ($State.Installs | Group-Object { $_.Id })) {
         $id = $group.Group[0].Id
         $pin = $group.Group[0].Pin
-        $archive = Join-Path ([IO.Path]::GetTempPath()) ('nacre-module-' + [guid]::NewGuid().ToString('N') + '.nupkg')
+        $archive = Join-Path ([IO.Path]::GetTempPath()) ('vitra-module-' + [guid]::NewGuid().ToString('N') + '.nupkg')
 
         try {
-            Save-NwGalleryPackage -Name $id -Version $pin.Version -OutFile $archive
-            if ((Get-NwFileSha256 $archive) -cne $pin.Sha256) { throw "SHA-256 mismatch for PowerShell module '$id' version '$($pin.Version)'." }
+            Save-VitraGalleryPackage -Name $id -Version $pin.Version -OutFile $archive
+            if ((Get-VitraFileSha256 $archive) -cne $pin.Sha256) { throw "SHA-256 mismatch for PowerShell module '$id' version '$($pin.Version)'." }
 
-            $package = Read-NwModulePackage -Path $archive -Label $id
+            $package = Read-VitraModulePackage -Path $archive -Label $id
 
-            if (-not [string]::Equals($package.Id, $id, [StringComparison]::OrdinalIgnoreCase) -or (ConvertTo-NwVersion $package.Version) -ne (ConvertTo-NwVersion $pin.Version)) {
+            if (-not [string]::Equals($package.Id, $id, [StringComparison]::OrdinalIgnoreCase) -or (ConvertTo-VitraVersion $package.Version) -ne (ConvertTo-VitraVersion $pin.Version)) {
                 throw "Module package '$($package.Id)' version '$($package.Version)' differs from pin '$id' version '$($pin.Version)'."
             }
 
@@ -324,7 +324,7 @@ function Install-NwModules {
             $zip = [IO.Compression.ZipFile]::OpenRead($archive)
 
             try {
-                foreach ($install in $group.Group) { Install-NwModuleVersion -Install $install -Zip $zip }
+                foreach ($install in $group.Group) { Install-VitraModuleVersion -Install $install -Zip $zip }
             } finally {
                 $zip.Dispose()
             }

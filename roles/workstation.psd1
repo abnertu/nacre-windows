@@ -1,5 +1,5 @@
 # Desktop workstation, the default: minimal, the terminal, desktop programs,
-# coding agents and services. nacre enables Tailscale and Podman in every
+# coding agents and services. Forma enables Tailscale and Podman in every
 # role; here they are in this one, because they install a service or need WSL.
 @{
     Extends  = 'minimal'

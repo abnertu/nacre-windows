@@ -5,9 +5,9 @@
 # lock.
 Set-StrictMode -Version Latest
 
-$script:NwMachineLockName = 'nacre-windows.lock.json'
+$script:VitraMachineLockName = 'vitra.lock.json'
 
-function Test-NwSortedUniqueStrings {
+function Test-VitraSortedUniqueStrings {
     param($Value)
     if (-not ($Value -is [System.Array]) -or $Value.Count -eq 0) { return $false }
 
@@ -25,10 +25,10 @@ function Test-NwSortedUniqueStrings {
 
 # Return the errors of one module pin. The Id and ModuleVersion become path
 # parts, so this check keeps every module path inside its root.
-function Get-NwModulePinErrors {
+function Get-VitraModulePinErrors {
     param([string]$Id, $Pin)
     $errors = @()
-    if (-not (Test-NwModuleName $Id)) { $errors += 'the Id is not a valid module name' }
+    if (-not (Test-VitraModuleName $Id)) { $errors += 'the Id is not a valid module name' }
     if (-not ($Pin -is [System.Collections.IDictionary])) { return , @($errors + 'the pin is not a map') }
 
     foreach ($key in @($Pin.Keys)) {
@@ -38,7 +38,7 @@ function Get-NwModulePinErrors {
     }
 
     foreach ($key in @('Version', 'ModuleVersion')) {
-        if (-not (Test-NwVersionText $Pin[$key])) { $errors += "$key must be a version string of 2 to 4 numeric parts" }
+        if (-not (Test-VitraVersionText $Pin[$key])) { $errors += "$key must be a version string of 2 to 4 numeric parts" }
     }
 
     if (-not ($Pin['Sha256'] -is [string]) -or $Pin['Sha256'] -cnotmatch '^[0-9a-f]{64}\z') {
@@ -47,7 +47,7 @@ function Get-NwModulePinErrors {
 
     $editions = $Pin['Editions']
 
-    if (-not (Test-NwSortedUniqueStrings $editions) -or @($editions | Where-Object { $_ -cnotmatch '\A(?:Core|Desktop)\z' }).Count -gt 0) {
+    if (-not (Test-VitraSortedUniqueStrings $editions) -or @($editions | Where-Object { $_ -cnotmatch '\A(?:Core|Desktop)\z' }).Count -gt 0) {
         $errors += "Editions must be a sorted array of 'Core' and 'Desktop'"
     }
 
@@ -58,16 +58,16 @@ function Get-NwModulePinErrors {
         $errors += 'Dependencies must be a map'
     } else {
         foreach ($name in @($dependencies.Keys)) {
-            if (-not (Test-NwModuleName ([string]$name))) { $errors += "the dependency '$name' is not a valid module name" }
+            if (-not (Test-VitraModuleName ([string]$name))) { $errors += "the dependency '$name' is not a valid module name" }
             $ranges = $dependencies[$name]
 
-            if (-not (Test-NwSortedUniqueStrings $ranges)) {
+            if (-not (Test-VitraSortedUniqueStrings $ranges)) {
                 $errors += "the ranges of '$name' must be a sorted array of unique strings"
                 continue
             }
 
             foreach ($range in $ranges) {
-                try { ConvertTo-NwVersionRange $range | Out-Null } catch { $errors += "the range '$range' of '$name': $($_.Exception.Message)" }
+                try { ConvertTo-VitraVersionRange $range | Out-Null } catch { $errors += "the range '$range' of '$name': $($_.Exception.Message)" }
             }
         }
     }
@@ -75,10 +75,10 @@ function Get-NwModulePinErrors {
     return , $errors
 }
 
-function Read-NwLock {
+function Read-VitraLock {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @{ Sources = @{}; Tools = @{}; Modules = @{} } }
-    $lock = Read-NwJson $Path
+    $lock = Read-VitraJson $Path
     if (-not ($lock -is [System.Collections.IDictionary])) { throw "'$Path' is not a JSON object." }
     if (-not $lock.ContainsKey('Sources') -or $null -eq $lock['Sources']) { $lock['Sources'] = @{} }
     if (-not $lock.ContainsKey('Tools')) { $lock['Tools'] = @{} }
@@ -91,7 +91,7 @@ function Read-NwLock {
         $pin = $lock['Sources'][$name]
 
         $valid = ($pin -is [System.Collections.IDictionary] -and
-            [string]$pin['Repo'] -match $script:NwRepoPattern -and
+            [string]$pin['Repo'] -match $script:VitraRepoPattern -and
             [string]$pin['Rev'] -match '^[0-9a-f]{40}$' -and
             [string]$pin['Sha256'] -match '^[0-9a-f]{64}$')
 
@@ -103,29 +103,29 @@ function Read-NwLock {
 
         # Each value becomes a part of the URL in the artifact.
         $valid = ($pin -is [System.Collections.IDictionary] -and
-            [string]$pin['Repo'] -match $script:NwRepoPattern -and
-            [string]$pin['Tag'] -match $script:NwAssetPattern -and
-            [string]$pin['Asset'] -match $script:NwAssetPattern -and
+            [string]$pin['Repo'] -match $script:VitraRepoPattern -and
+            [string]$pin['Tag'] -match $script:VitraAssetPattern -and
+            [string]$pin['Asset'] -match $script:VitraAssetPattern -and
             [string]$pin['Sha256'] -match '^[0-9a-f]{64}$')
 
         if (-not $valid) { throw "'$Path' has an invalid tool pin for '$name'." }
     }
 
     foreach ($id in $lock['Modules'].Keys) {
-        $errors = Get-NwModulePinErrors -Id $id -Pin $lock['Modules'][$id]
+        $errors = Get-VitraModulePinErrors -Id $id -Pin $lock['Modules'][$id]
         if ($errors.Count -gt 0) { throw "'$Path' has an invalid module pin for '$id': $($errors -join '; ')." }
     }
 
     return $lock
 }
 
-function Resolve-NwSourcePins {
+function Resolve-VitraSourcePins {
     param([System.Collections.IDictionary]$Config, [string]$CoreRoot, [string]$MachineRoot, [string[]]$Names)
-    $coreLock = Read-NwLock (Join-Path $CoreRoot 'sources.lock.json')
-    $machineLock = Read-NwLock (Join-Path $MachineRoot $script:NwMachineLockName)
+    $coreLock = Read-VitraLock (Join-Path $CoreRoot 'sources.lock.json')
+    $machineLock = Read-VitraLock (Join-Path $MachineRoot $script:VitraMachineLockName)
     $pins = @{}
 
-    foreach ($name in (Get-NwSortedKeys $Config['Sources'])) {
+    foreach ($name in (Get-VitraSortedKeys $Config['Sources'])) {
         $source = $Config['Sources'][$name]
         if (-not $source['Enable'] -or $Names -notcontains $name) { continue }
         $pin = $null
@@ -137,7 +137,7 @@ function Resolve-NwSourcePins {
         }
 
         if ($null -eq $pin) {
-            throw "Source '$name' ($($source['Repo'])) has no pin. Run: nacre-windows lock $name"
+            throw "Source '$name' ($($source['Repo'])) has no pin. Run: vitra lock $name"
         }
 
         $pins[$name] = @{ Repo = $pin['Repo']; Rev = $pin['Rev']; Sha256 = $pin['Sha256'] }
@@ -147,13 +147,13 @@ function Resolve-NwSourcePins {
 }
 
 # The pin of each enabled tool, with its executable and its home target.
-function Resolve-NwToolPins {
+function Resolve-VitraToolPins {
     param([System.Collections.IDictionary]$Config, [string]$CoreRoot, [string]$MachineRoot)
-    $coreLock = Read-NwLock (Join-Path $CoreRoot 'sources.lock.json')
-    $machineLock = Read-NwLock (Join-Path $MachineRoot $script:NwMachineLockName)
+    $coreLock = Read-VitraLock (Join-Path $CoreRoot 'sources.lock.json')
+    $machineLock = Read-VitraLock (Join-Path $MachineRoot $script:VitraMachineLockName)
     $pins = @{}
 
-    foreach ($name in (Get-NwSortedKeys $Config['Tools'])) {
+    foreach ($name in (Get-VitraSortedKeys $Config['Tools'])) {
         $tool = $Config['Tools'][$name]
         if (-not $tool['Enable']) { continue }
 
@@ -162,7 +162,7 @@ function Resolve-NwToolPins {
             Where-Object { $_ -and $_['Repo'] -ieq $tool['Repo'] -and $_['Asset'] -ceq $tool['Asset'] } |
             Select-Object -First 1
 
-        if (-not $pin) { throw "Tool '$name' ($($tool['Repo']), $($tool['Asset'])) has no pin. Run: nacre-windows lock $name" }
+        if (-not $pin) { throw "Tool '$name' ($($tool['Repo']), $($tool['Asset'])) has no pin. Run: vitra lock $name" }
 
         $pins[$name] = @{
             Repo       = $pin['Repo']
@@ -178,7 +178,7 @@ function Resolve-NwToolPins {
 }
 
 # The key of a map that equals the name, ignoring case, or $null.
-function Find-NwKey {
+function Find-VitraKey {
     param([System.Collections.IDictionary]$Map, [string]$Name)
     foreach ($key in $Map.Keys) { if ([string]$key -ieq $Name) { return [string]$key } }
     return $null
@@ -186,38 +186,38 @@ function Find-NwKey {
 
 # Effective module pins, keyed by the canonical Id: each lock in the list
 # wins over the locks after it.
-function Get-NwEffectiveModulePins {
+function Get-VitraEffectiveModulePins {
     param([System.Collections.IDictionary[]]$Locks)
     $pins = @{}
 
     foreach ($lock in $Locks) {
         foreach ($id in $lock['Modules'].Keys) {
-            if (-not (Find-NwKey $pins $id)) { $pins[[string]$id] = $lock['Modules'][$id] }
+            if (-not (Find-VitraKey $pins $id)) { $pins[[string]$id] = $lock['Modules'][$id] }
         }
     }
 
     return $pins
 }
 
-function Test-NwModuleEnabled {
+function Test-VitraModuleEnabled {
     param([System.Collections.IDictionary]$Config, [string]$Name)
-    $key = Find-NwKey $Config['Modules'] $Name
+    $key = Find-VitraKey $Config['Modules'] $Name
     return ($null -ne $key -and [bool]$Config['Modules'][$key]['Enable'])
 }
 
 # The pin of each enabled module, keyed by the canonical pin Id.
-function Resolve-NwModulePins {
+function Resolve-VitraModulePins {
     param([System.Collections.IDictionary]$Config, [string]$CoreRoot, [string]$MachineRoot)
-    $coreLock = Read-NwLock (Join-Path $CoreRoot 'sources.lock.json')
-    $machineLock = Read-NwLock (Join-Path $MachineRoot $script:NwMachineLockName)
-    $effective = Get-NwEffectiveModulePins @($machineLock, $coreLock)
+    $coreLock = Read-VitraLock (Join-Path $CoreRoot 'sources.lock.json')
+    $machineLock = Read-VitraLock (Join-Path $MachineRoot $script:VitraMachineLockName)
+    $effective = Get-VitraEffectiveModulePins @($machineLock, $coreLock)
     $pins = @{}
 
-    foreach ($name in (Get-NwSortedKeys $Config['Modules'])) {
+    foreach ($name in (Get-VitraSortedKeys $Config['Modules'])) {
         if (-not $Config['Modules'][$name]['Enable']) { continue }
-        $id = Find-NwKey $effective $name
-        if (-not $id) { throw "Module '$name' has no pin. Run: nacre-windows lock $name" }
-        $pins[$id] = Copy-NwValue $effective[$id]
+        $id = Find-VitraKey $effective $name
+        if (-not $id) { throw "Module '$name' has no pin. Run: vitra lock $name" }
+        $pins[$id] = Copy-VitraValue $effective[$id]
     }
 
     return $pins
@@ -225,21 +225,21 @@ function Resolve-NwModulePins {
 
 # Check the dependency ranges between enabled, pinned modules where the
 # module or its dependency is in NewIds. Other cases are left to build.
-function Get-NwDependencyRangeErrors {
+function Get-VitraDependencyRangeErrors {
     param([System.Collections.IDictionary]$Config, [System.Collections.IDictionary]$Pins, [string[]]$NewIds)
     $errors = @()
 
-    foreach ($id in (Get-NwSortedKeys $Pins)) {
-        if (-not (Test-NwModuleEnabled $Config $id)) { continue }
+    foreach ($id in (Get-VitraSortedKeys $Pins)) {
+        if (-not (Test-VitraModuleEnabled $Config $id)) { continue }
         $dependencies = $Pins[$id]['Dependencies']
 
-        foreach ($name in (Get-NwSortedKeys $dependencies)) {
-            $dependency = Find-NwKey $Pins $name
-            if (-not $dependency -or -not (Test-NwModuleEnabled $Config $name)) { continue }
+        foreach ($name in (Get-VitraSortedKeys $dependencies)) {
+            $dependency = Find-VitraKey $Pins $name
+            if (-not $dependency -or -not (Test-VitraModuleEnabled $Config $name)) { continue }
             if (-not (@($NewIds | Where-Object { $_ -ieq $id -or [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) }))) { continue }
             $version = $Pins[$dependency]['Version']
             $ranges = @($dependencies[$name])
-            $outside = @($ranges | Where-Object { -not (Test-NwVersionInRange (ConvertTo-NwVersion $version) (ConvertTo-NwVersionRange $_)) })
+            $outside = @($ranges | Where-Object { -not (Test-VitraVersionInRange (ConvertTo-VitraVersion $version) (ConvertTo-VitraVersionRange $_)) })
 
             if ($outside.Count -gt 0) {
                 $errors += "Module '$id' needs '$dependency' in $($ranges -join ' and '), but '$dependency' is pinned at $version. Pin one of the two with -Version."
@@ -252,13 +252,13 @@ function Get-NwDependencyRangeErrors {
 
 # Check the names and options of lock before any pin. Returns the targets:
 # @{ Kind = 'Source' | 'Tool' | 'Module'; Key }.
-function Assert-NwLockArguments {
+function Assert-VitraLockArguments {
     param([System.Collections.IDictionary]$Config, [string[]]$Names, [string]$Rev, [string]$Version)
     $targets = @()
 
     foreach ($kind in @('Source', 'Tool', 'Module')) {
         $map = $Config["${kind}s"]
-        $targets += @(Get-NwSortedKeys $map | Where-Object { $map[$_]['Enable'] } | ForEach-Object { @{ Kind = $kind; Key = $_ } })
+        $targets += @(Get-VitraSortedKeys $map | Where-Object { $map[$_]['Enable'] } | ForEach-Object { @{ Kind = $kind; Key = $_ } })
     }
 
     if ($Names) {
@@ -283,66 +283,66 @@ function Assert-NwLockArguments {
 
     if ($Version) {
         if (-not $one -or $targets[0].Kind -ne 'Module') { throw '-Version needs exactly one module name.' }
-        if (-not (Test-NwVersionText $Version)) { throw "-Version '$Version' is not a version of 2 to 4 numeric parts, such as '2.4.5'." }
+        if (-not (Test-VitraVersionText $Version)) { throw "-Version '$Version' is not a version of 2 to 4 numeric parts, such as '2.4.5'." }
     }
 
     return , $targets
 }
 
-function Get-NwArchivePin {
+function Get-VitraArchivePin {
     param([string]$Repo, [string]$Rev)
-    if (-not $Rev) { $Rev = Resolve-NwGitHubRev -Repo $Repo }
-    if ($Rev -notmatch '^[0-9a-f]{40}$') { $Rev = Resolve-NwGitHubRev -Repo $Repo -Ref $Rev }
-    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
+    if (-not $Rev) { $Rev = Resolve-VitraGitHubRev -Repo $Repo }
+    if ($Rev -notmatch '^[0-9a-f]{40}$') { $Rev = Resolve-VitraGitHubRev -Repo $Repo -Ref $Rev }
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('vitra-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
 
     try {
-        Save-NwGitHubFile -Uri (Get-NwArchiveUrl -Repo $Repo -Rev $Rev) -OutFile $file
-        return @{ Repo = $Repo; Rev = $Rev; Sha256 = Get-NwFileSha256 $file }
+        Save-VitraGitHubFile -Uri (Get-VitraArchiveUrl -Repo $Repo -Rev $Rev) -OutFile $file
+        return @{ Repo = $Repo; Rev = $Rev; Sha256 = Get-VitraFileSha256 $file }
     } finally {
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
     }
 }
 
 # Pin the asset of the release Tag, or of the newest release.
-function Get-NwToolPin {
+function Get-VitraToolPin {
     param([string]$Repo, [string]$Asset, [string]$Tag)
-    if (-not $Tag) { $Tag = Resolve-NwGitHubRelease -Repo $Repo }
-    if ($Tag -notmatch $script:NwAssetPattern) { throw "'$Tag' is not a usable release tag of '$Repo'." }
-    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.asset')
+    if (-not $Tag) { $Tag = Resolve-VitraGitHubRelease -Repo $Repo }
+    if ($Tag -notmatch $script:VitraAssetPattern) { throw "'$Tag' is not a usable release tag of '$Repo'." }
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('vitra-' + [guid]::NewGuid().ToString('N') + '.asset')
 
     try {
-        Save-NwGitHubFile -Uri (Get-NwAssetUrl -Repo $Repo -Tag $Tag -Asset $Asset) -OutFile $file
-        return @{ Repo = $Repo; Tag = $Tag; Asset = $Asset; Sha256 = Get-NwFileSha256 $file }
+        Save-VitraGitHubFile -Uri (Get-VitraAssetUrl -Repo $Repo -Tag $Tag -Asset $Asset) -OutFile $file
+        return @{ Repo = $Repo; Tag = $Tag; Asset = $Asset; Sha256 = Get-VitraFileSha256 $file }
     } finally {
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
     }
 }
 
 # Download one module package and pin it: @{ Id; Pin }.
-function Get-NwModulePin {
+function Get-VitraModulePin {
     param([string]$Name, [string]$Version)
-    if (-not $Version) { $Version = Get-NwGalleryLatestVersion -Name $Name }
-    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.nupkg')
+    if (-not $Version) { $Version = Get-VitraGalleryLatestVersion -Name $Name }
+    $file = Join-Path ([System.IO.Path]::GetTempPath()) ('vitra-' + [guid]::NewGuid().ToString('N') + '.nupkg')
 
     try {
-        Save-NwGalleryPackage -Name $Name -Version $Version -OutFile $file
-        $package = Read-NwModulePackage -Path $file -Label "$Name $Version"
+        Save-VitraGalleryPackage -Name $Name -Version $Version -OutFile $file
+        $package = Read-VitraModulePackage -Path $file -Label "$Name $Version"
         if (-not [string]::Equals($package.Id, $Name, [StringComparison]::OrdinalIgnoreCase)) { throw "The Gallery package of '$Name' has the Id '$($package.Id)'." }
 
-        if (-not (Test-NwVersionText $package.Version) -or (ConvertTo-NwVersion $package.Version) -ne (ConvertTo-NwVersion $Version)) {
+        if (-not (Test-VitraVersionText $package.Version) -or (ConvertTo-VitraVersion $package.Version) -ne (ConvertTo-VitraVersion $Version)) {
             throw "The Gallery package of '$Name' $Version has the version '$($package.Version)'."
         }
 
         $pin = @{
             Version                  = $package.Version
             ModuleVersion            = $package.ModuleVersion
-            Sha256                   = Get-NwFileSha256 $file
+            Sha256                   = Get-VitraFileSha256 $file
             Editions                 = $package.Editions
             RequireLicenseAcceptance = $package.RequireLicenseAcceptance
             Dependencies             = $package.Dependencies
         }
 
-        $errors = Get-NwModulePinErrors -Id $package.Id -Pin $pin
+        $errors = Get-VitraModulePinErrors -Id $package.Id -Pin $pin
         if ($errors.Count -gt 0) { throw "The Gallery package of '$Name' gives an invalid pin: $($errors -join '; ')." }
         return @{ Id = $package.Id; Pin = $pin }
     } finally {
@@ -350,7 +350,7 @@ function Get-NwModulePin {
     }
 }
 
-function Write-NwLockFile {
+function Write-VitraLockFile {
     param([string]$Path, [string]$Text)
     $temporary = $Path + '.tmp-' + [guid]::NewGuid().ToString('N')
 
@@ -372,7 +372,7 @@ function Write-NwLockFile {
 # newest release or the release tag -Rev. A module takes the
 # newest stable version or -Version. LowerLockPaths are the locks that the
 # target lock wins over, for the dependency check.
-function Lock-NwPins {
+function Lock-VitraPins {
     param(
         [System.Collections.IDictionary]$Config,
         [string]$LockPath,
@@ -382,11 +382,11 @@ function Lock-NwPins {
         [string]$Version
     )
 
-    $targets = Assert-NwLockArguments -Config $Config -Names $Names -Rev $Rev -Version $Version
+    $targets = Assert-VitraLockArguments -Config $Config -Names $Names -Rev $Rev -Version $Version
 
     # Keep the name of this mutex in sync with the standalone machine wrapper.
-    Invoke-NwLocked -MutexKind 'lock' -MutexPath $LockPath -MutexBody {
-        $lock = Read-NwLock $LockPath
+    Invoke-VitraLocked -MutexKind 'lock' -MutexPath $LockPath -MutexBody {
+        $lock = Read-VitraLock $LockPath
         $newIds = @()
         $messages = @()
 
@@ -395,7 +395,7 @@ function Lock-NwPins {
 
             if ($target.Kind -eq 'Source') {
                 $repo = $Config['Sources'][$key]['Repo']
-                $pin = Get-NwArchivePin -Repo $repo -Rev $Rev
+                $pin = Get-VitraArchivePin -Repo $repo -Rev $Rev
                 $previous = $null
                 if ($lock['Sources'].ContainsKey($key)) { $previous = $lock['Sources'][$key]['Rev'] }
                 $lock['Sources'][$key] = $pin
@@ -411,7 +411,7 @@ function Lock-NwPins {
 
             if ($target.Kind -eq 'Tool') {
                 $tool = $Config['Tools'][$key]
-                $pin = Get-NwToolPin -Repo $tool['Repo'] -Asset $tool['Asset'] -Tag $Rev
+                $pin = Get-VitraToolPin -Repo $tool['Repo'] -Asset $tool['Asset'] -Tag $Rev
                 $previous = $null
                 if ($lock['Tools'].ContainsKey($key)) { $previous = $lock['Tools'][$key]['Tag'] }
                 $lock['Tools'][$key] = $pin
@@ -425,9 +425,9 @@ function Lock-NwPins {
                 continue
             }
 
-            $module = Get-NwModulePin -Name $key -Version $Version
+            $module = Get-VitraModulePin -Name $key -Version $Version
             $previous = $null
-            $old = Find-NwKey $lock['Modules'] $module.Id
+            $old = Find-VitraKey $lock['Modules'] $module.Id
 
             if ($old) {
                 $previous = $lock['Modules'][$old]['Version']
@@ -445,10 +445,10 @@ function Lock-NwPins {
             }
         }
 
-        [System.Collections.IDictionary[]]$locks = @(@($lock) + @($LowerLockPaths | ForEach-Object { Read-NwLock $_ }))
-        $errors = Get-NwDependencyRangeErrors -Config $Config -Pins (Get-NwEffectiveModulePins $locks) -NewIds $newIds
+        [System.Collections.IDictionary[]]$locks = @(@($lock) + @($LowerLockPaths | ForEach-Object { Read-VitraLock $_ }))
+        $errors = Get-VitraDependencyRangeErrors -Config $Config -Pins (Get-VitraEffectiveModulePins $locks) -NewIds $newIds
         if ($errors.Count -gt 0) { throw ("lock changed nothing:`n  " + ($errors -join "`n  ")) }
-        Write-NwLockFile $LockPath ((ConvertTo-NwJson $lock) + "`n")
+        Write-VitraLockFile $LockPath ((ConvertTo-VitraJson $lock) + "`n")
         foreach ($message in $messages) { Write-Host $message }
     }
 }

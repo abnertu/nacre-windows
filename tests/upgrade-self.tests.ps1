@@ -1,7 +1,7 @@
 # upgrade self through the machine wrapper, against a local GitHub stand-in.
 
 $script:UpgradeArchive = $null
-$script:UpgradeRepo = 'abnertu/nacre-windows'
+$script:UpgradeRepo = 'abnertu/vitra'
 $script:OldRev = 'a' * 40
 $script:ReleaseRev = 'c' * 40
 $script:MainRev = 'd' * 40
@@ -22,8 +22,8 @@ function New-UpgradeFixture {
     if (-not $NoLock) { $arguments['Lock'] = $Lock }
     $root = New-TestMachine @arguments
     $machine = Join-Path $root 'machine'
-    $wrapper = Join-Path $machine 'nacre.ps1'
-    Copy-Item -LiteralPath (Join-Path $script:CoreRoot 'templates\machine\nacre.ps1') -Destination $wrapper
+    $wrapper = Join-Path $machine 'vitra.ps1'
+    Copy-Item -LiteralPath (Join-Path $script:CoreRoot 'templates\machine\vitra.ps1') -Destination $wrapper
     $repo = $script:UpgradeRepo
 
     $routes = @{
@@ -53,12 +53,12 @@ function Invoke-Upgrade {
 
 function Read-UpgradeLock {
     param($Fixture)
-    return (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $Fixture.Machine 'nacre-windows.lock.json'))))
+    return (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $Fixture.Machine 'vitra.lock.json'))))
 }
 
 function Read-UpgradeLockBytes {
     param($Fixture)
-    $path = Join-Path $Fixture.Machine 'nacre-windows.lock.json'
+    $path = Join-Path $Fixture.Machine 'vitra.lock.json'
     if (-not (Test-Path -LiteralPath $path)) { return '' }
     return [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
 }
@@ -246,7 +246,7 @@ function Invoke-UpgradeAnswer {
 
 Test 'upgrade self asks before switch' {
     # Each case differs from the accepted one in one rule only.
-    $seam = @{ NACRE_WINDOWS_INTERACTIVE = '1' }
+    $seam = @{ VITRA_INTERACTIVE = '1' }
 
     $cases = @(
         @{ Name = 'accepted'; Environment = $seam; InputText = @('y'); Interactive = $true; Switches = $true }
@@ -264,7 +264,7 @@ Test 'upgrade self asks before switch' {
             Assert-Success $result
             Assert-True ((Read-UpgradeLock $fixture).Core.Rev -eq $script:ReleaseRev) "$($case.Name): the new pin was not written."
             Assert-Deployed $result -WithoutSwitch:(-not $case.Switches)
-            if (-not $case.Switches) { Assert-Match $result.Output 'Run: nacre switch' }
+            if (-not $case.Switches) { Assert-Match $result.Output 'Run: vitra switch' }
         } finally {
             Stop-TestWeb $fixture.Web
         }
@@ -278,7 +278,7 @@ Test 'upgrade self keeps the other lock values' {
 
     try {
         $null = Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes')
-        $text = [IO.File]::ReadAllText((Join-Path $fixture.Machine 'nacre-windows.lock.json'))
+        $text = [IO.File]::ReadAllText((Join-Path $fixture.Machine 'vitra.lock.json'))
         Assert-True ($text.Contains($timestamp)) 'upgrade self rewrote a timestamp string.'
         $lock = Read-UpgradeLock $fixture
         Assert-True ($lock.Core.Rev -eq $script:ReleaseRev) 'upgrade self did not write the new pin.'
@@ -317,7 +317,7 @@ Test 'upgrade self validates a branch and a commit' {
 
     try {
         $missing = Join-Path $fixture.Root 'no-core'
-        Assert-Failure (Invoke-Upgrade $fixture @('lock', 'Neovim', '-Rev', 'main', '-OverrideCore', $missing)) 'is not a nacre-windows checkout'
+        Assert-Failure (Invoke-Upgrade $fixture @('lock', 'Neovim', '-Rev', 'main', '-OverrideCore', $missing)) 'is not a Vitra checkout'
     } finally {
         Stop-TestWeb $fixture.Web
     }
@@ -329,12 +329,12 @@ Test 'upgrade self runs for another machine and rejects misplaced options' {
     try {
         $elsewhere = Join-Path $fixture.Root 'elsewhere'
         New-Item -ItemType Directory -Path $elsewhere | Out-Null
-        $copy = Join-Path $elsewhere 'nacre.ps1'
+        $copy = Join-Path $elsewhere 'vitra.ps1'
         Copy-Item -LiteralPath $fixture.Wrapper -Destination $copy
         $result = Invoke-Upgrade $fixture @('upgrade', 'self', '-Yes', '-MachineRoot', $fixture.Machine) -Script $copy
         Assert-Success $result
         Assert-True ((Read-UpgradeLock $fixture).Core.Rev -eq $script:ReleaseRev) 'The machine lock did not get the pin.'
-        Assert-True (-not (Test-Path -LiteralPath (Join-Path $elsewhere 'nacre-windows.lock.json'))) 'The pin went beside the wrapper copy.'
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $elsewhere 'vitra.lock.json'))) 'The pin went beside the wrapper copy.'
         Assert-Deployed $result
 
         $misplaced = @(

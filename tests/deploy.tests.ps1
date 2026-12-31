@@ -3,7 +3,7 @@
 Test 'switch applies the built artifact and records it' {
     $root = New-TestMachine -WithoutRoleModules
     $artifact = Invoke-TestBuild $root
-    $result = Invoke-Nw -Root $root -Arguments @('switch')
+    $result = Invoke-Vitra -Root $root -Arguments @('switch')
     Assert-Success $result
     $escaped = [regex]::Escape($artifact)
     Assert-Match $result.Log 'winget configure -f \S*state\\packages\.winget'
@@ -15,15 +15,15 @@ Test 'switch applies the built artifact and records it' {
 
 Test 'upgrade system -Yes upgrades packages and skips prompts' {
     $root = New-TestMachine -WithoutRoleModules
-    $result = Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes')
+    $result = Invoke-Vitra -Root $root -Arguments @('upgrade', 'system', '-Yes')
     Assert-Success $result
     Assert-Match $result.Log 'packages\.winget --suppress-initial-details --accept-configuration-agreements'
     Assert-NoMatch $result.Log '--interactive'
 
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('update')) "Unknown command 'update'"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('update')) "Unknown command 'update'"
 
     foreach ($arguments in @(@('upgrade'), @('upgrade', 'everything'))) {
-        Assert-Failure (Invoke-Nw -Root $root -Arguments $arguments) 'Usage: upgrade system'
+        Assert-Failure (Invoke-Vitra -Root $root -Arguments $arguments) 'Usage: upgrade system'
     }
 }
 
@@ -31,13 +31,13 @@ Test 'switch and upgrade system skip WinGet when each package is installed and c
     $root = New-TestMachine -WithoutRoleModules
 
     $environment = @{
-        NW_FAKE_WINGET_EXPORT   = (New-TestInstalledExport $root)
-        NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Not.Declared'))
+        VITRA_FAKE_WINGET_EXPORT   = (New-TestInstalledExport $root)
+        VITRA_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Not.Declared'))
     }
 
     foreach ($arguments in @(@('switch'), @('upgrade', 'system', '-Yes'))) {
         [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
-        $result = Invoke-Nw -Root $root -Arguments $arguments -Environment $environment
+        $result = Invoke-Vitra -Root $root -Arguments $arguments -Environment $environment
         Assert-Success $result
         Assert-NoMatch $result.Log 'winget configure' "from $arguments"
         Assert-Match $result.Output 'Nothing to install'
@@ -51,21 +51,21 @@ function New-TestDriftEnvironment {
     param([string]$Root)
 
     return @{
-        NW_FAKE_WINGET_EXPORT   = (New-TestInstalledExport -Root $Root -Without 'Fixture.Missing', 'Fixture.HeldMissing' -Versions @{ 'Fixture.Pinned' = '1.0' })
-        NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $Root -Ids @('Fixture.PinnedOld', 'Fixture.Held', 'Fixture.Old', 'Fixture.Newer'))
+        VITRA_FAKE_WINGET_EXPORT   = (New-TestInstalledExport -Root $Root -Without 'Fixture.Missing', 'Fixture.HeldMissing' -Versions @{ 'Fixture.Pinned' = '1.0' })
+        VITRA_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $Root -Ids @('Fixture.PinnedOld', 'Fixture.Held', 'Fixture.Old', 'Fixture.Newer'))
     }
 }
 
 Test 'switch configures only missing packages and wrong pinned versions' {
     $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ $script:DriftPackages }"
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('switch') -Environment (New-TestDriftEnvironment $root))
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch') -Environment (New-TestDriftEnvironment $root))
     $ids = Get-TestConfiguredIds $root
     Assert-True ($ids -eq 'Fixture.HeldMissing Fixture.Missing Fixture.Pinned') "Switch configured '$ids'."
 }
 
 Test 'upgrade system also configures outdated packages without a pin or a hold' {
     $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ $script:DriftPackages }"
-    $result = Invoke-Nw -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment (New-TestDriftEnvironment $root)
+    $result = Invoke-Vitra -Root $root -Arguments @('upgrade', 'system', '-Yes') -Environment (New-TestDriftEnvironment $root)
     Assert-Success $result
     # WinGet prints the name of a unit when it starts.
     $names = @([regex]::Matches((Read-TestText (Join-Path $root 'log.txt.configure')), "(?m)^    name: '(.+)'") | ForEach-Object { $_.Groups[1].Value })
@@ -89,19 +89,19 @@ Test 'upgrade system also configures outdated packages without a pin or a hold' 
 Test 'a WinGet query that fails runs again, then every package is configured' {
     $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ 'Fixture.Missing' = `$true }"
     $fail = Join-Path $root 'fail'
-    $environment = @{ NW_FAKE_WINGET_EXPORT = (New-TestInstalledExport -Root $root -Without 'Fixture.Missing'); NW_FAKE_WINGET_FAIL = $fail }
+    $environment = @{ VITRA_FAKE_WINGET_EXPORT = (New-TestInstalledExport -Root $root -Without 'Fixture.Missing'); VITRA_FAKE_WINGET_FAIL = $fail }
 
     Set-TestFile (Join-Path $fail '1') 'x'
-    $result = Invoke-Nw -Root $root -Arguments @('plan') -Environment $environment
+    $result = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Match $result.Output '\+ package Fixture\.Missing \(missing'
 
     Set-TestFile (Join-Path $fail '1') 'x'
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('switch') -Environment $environment)
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch') -Environment $environment)
     $ids = Get-TestConfiguredIds $root
     Assert-True ($ids -eq 'Fixture.Missing') "After one failure, switch configured '$ids'."
 
     foreach ($name in '1', '2') { Set-TestFile (Join-Path $fail $name) 'x' }
-    $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment $environment
+    $result = Invoke-Vitra -Root $root -Arguments @('switch') -Environment $environment
     Assert-Success $result
     Assert-Match (Get-TestConfiguredIds $root) 'Fixture\.Missing .*Git\.Git'
     Assert-Match $result.Log 'winget configure -f \S*\\configuration\.winget'
@@ -109,7 +109,7 @@ Test 'a WinGet query that fails runs again, then every package is configured' {
 
     # Only the update document upgrades a package.
     foreach ($name in '1', '2') { Set-TestFile (Join-Path $fail $name) 'x' }
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('upgrade', 'system') -Environment $environment)
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('upgrade', 'system') -Environment $environment)
     Assert-Match (Read-TestText (Join-Path $root 'log.txt.configure')) "id: 'Git\.Git'\s+source: 'winget'\s+useLatest: true"
 }
 
@@ -123,15 +123,15 @@ Test 'a command refuses an option that it does not use' {
         @{ Arguments = @('status', '-Json'); Error = "'status' takes no -Json" }
     )
 
-    foreach ($case in $cases) { Assert-Failure (Invoke-Nw -Root $root -Arguments $case.Arguments) $case.Error }
+    foreach ($case in $cases) { Assert-Failure (Invoke-Vitra -Root $root -Arguments $case.Arguments) $case.Error }
     Assert-True (-not (Get-ChildItem (Join-Path $root 'state'))) 'A refused command wrote to the state directory.'
     # A machine wrapper before 0.2.0 passes it.
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('plan', '-Yes'))
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('plan', '-Yes'))
 }
 
 Test 'a declined WinGet agreement applies nothing and exits cleanly' {
     $root = New-TestMachine -WithoutRoleModules
-    $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '-1978286069' }
+    $result = Invoke-Vitra -Root $root -Arguments @('switch') -Environment @{ VITRA_FAKE_WINGET_EXIT = '-1978286069' }
     Assert-Success $result
     Assert-Match $result.Output 'agreement was declined'
     Assert-NoMatch $result.Log 'chezmoi apply'
@@ -141,13 +141,13 @@ Test 'a declined WinGet agreement applies nothing and exits cleanly' {
 
 Test 'a failed package stage stops before the home stage and checkhealth reports it' {
     $root = New-TestMachine -WithoutRoleModules
-    $result = Invoke-Nw -Root $root -Arguments @('switch') -Environment @{ NW_FAKE_WINGET_EXIT = '-2147467259' }
+    $result = Invoke-Vitra -Root $root -Arguments @('switch') -Environment @{ VITRA_FAKE_WINGET_EXIT = '-2147467259' }
     Assert-Failure $result '0x80004005'
     Assert-Failure $result 'winget --info'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (Test-Path (Join-Path $root 'state\pending.json')) 'No pending marker after a failed switch.'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'A failed switch recorded an artifact.'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth')) 'warn +pending +The switch to .* did not finish'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth')) 'warn +pending +The switch to .* did not finish'
 }
 
 Test 'plan reports package drift from winget export and changes nothing' {
@@ -160,8 +160,8 @@ Test 'plan reports package drift from winget export and changes nothing' {
     $versioned = Join-Path $root 'versioned.json'
     Set-TestFile $versioned '{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Fixture.Pinned","Version":"1.0"}]}]}'
     # winget list matches an installed package that export leaves out.
-    $environment = @{ NW_FAKE_WINGET_EXPORT = $present; NW_FAKE_WINGET_EXPORT_VERSIONS = $versioned; NW_FAKE_WINGET_INSTALLED = 'Fixture.Unexported' }
-    $result = Invoke-Nw -Root $root -Arguments @('plan') -Environment $environment
+    $environment = @{ VITRA_FAKE_WINGET_EXPORT = $present; VITRA_FAKE_WINGET_EXPORT_VERSIONS = $versioned; VITRA_FAKE_WINGET_INSTALLED = 'Fixture.Unexported' }
+    $result = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $result
     Assert-Match $result.Output '~ package Fixture\.Pinned 1\.0, declared 2\.0'
     Assert-Match $result.Output '\+ package Fixture\.Missing \(missing'
@@ -174,20 +174,20 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-Match $result.Log 'chezmoi diff --no-pager'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'Plan recorded an artifact.'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'
 }
 
 Test 'checkhealth reports a configuration that changed after the last switch' {
     $root = New-TestMachine -WithoutRoleModules
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('switch', '-Yes'))
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
     Set-TestFile (Join-Path $root 'machine\files\.vimrc') "set number`n"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('checkhealth')) 'configuration changed since the last switch'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth')) 'configuration changed since the last switch'
 }
 
 Test 'the machine wrapper runs the core from -OverrideCore and forwards arguments' {
     $root = New-TestMachine -WithoutRoleModules
-    Copy-Item -LiteralPath (Join-Path $script:CoreRoot 'templates\machine\nacre.ps1') -Destination (Join-Path $root 'machine\nacre.ps1')
-    $wrapper = Join-Path $root 'machine\nacre.ps1'
+    Copy-Item -LiteralPath (Join-Path $script:CoreRoot 'templates\machine\vitra.ps1') -Destination (Join-Path $root 'machine\vitra.ps1')
+    $wrapper = Join-Path $root 'machine\vitra.ps1'
     $result = Invoke-TestScript -Root $root -Script $wrapper -Arguments @('upgrade', 'system', '-OverrideCore', $script:CoreRoot, '-Yes')
     Assert-Success $result
     Assert-Match $result.Log 'packages\.winget --suppress-initial-details --accept-configuration-agreements'
@@ -201,36 +201,36 @@ function Invoke-TestRealHome {
 
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:CoreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
-    function Test-NwAlternateHome { return $Store.Alternate }
+    function Test-VitraAlternateHome { return $Store.Alternate }
 
-    function Get-NwHomeRoot { return (Join-Path $Root 'home') }
+    function Get-VitraHomeRoot { return (Join-Path $Root 'home') }
 
-    function Get-NwConfigHomeState {
+    function Get-VitraConfigHomeState {
         $desired = Join-Path $Root 'home\.config'
         if ($Store['ConfigHome']) { return @{ State = 'different'; Desired = $desired; Effective = $Store['ConfigHome'] } }
         return @{ State = 'current'; Desired = $desired }
     }
 
     # checkhealth would report the variables of the live host too.
-    function Get-NwEnvironmentIssues { return , @() }
+    function Get-VitraEnvironmentIssues { return , @() }
 
-    function Get-NwUserPath { return $Store.Path }
+    function Get-VitraUserPath { return $Store.Path }
 
-    function Set-NwUserPath {
+    function Set-VitraUserPath {
         param([string]$Value)
         $Store.Path = $Value
         $Store.Writes++
     }
 
     $variables = @{
-        NACRE_WINDOWS_STATE = (Join-Path $Root 'state')
-        NW_FAKE_LOG         = (Join-Path $Root 'log.txt')
-        NW_TEST_ROOT        = $Root
-        NW_FAKE_HERDR       = (Join-Path $Root 'plugins.json')
+        VITRA_STATE            = (Join-Path $Root 'state')
+        VITRA_FAKE_LOG         = (Join-Path $Root 'log.txt')
+        VITRA_TEST_ROOT        = $Root
+        VITRA_FAKE_HERDR       = (Join-Path $Root 'plugins.json')
         # As in a shell that is older than the variable.
-        XDG_CONFIG_HOME     = $null
-        NW_FAKE_CONFIG_HOME = (Join-Path $Root 'home\.config')
-        Path                = (Join-Path $Root 'bin') + ';' + $env:Path
+        XDG_CONFIG_HOME        = $null
+        VITRA_FAKE_CONFIG_HOME = (Join-Path $Root 'home\.config')
+        Path                   = (Join-Path $Root 'bin') + ';' + $env:Path
     }
 
     $saved = @{}
@@ -246,9 +246,9 @@ function Invoke-TestRealHome {
         $lines = [System.Collections.Generic.List[string]]::new()
 
         switch ($Command) {
-            'plan' { Invoke-NwPlan @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
-            'switch' { Invoke-NwSwitch @arguments -Yes *>&1 | ForEach-Object { $lines.Add([string]$_) } }
-            'checkhealth' { Invoke-NwCheckhealth @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
+            'plan' { Invoke-VitraPlan @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
+            'switch' { Invoke-VitraSwitch @arguments -Yes *>&1 | ForEach-Object { $lines.Add([string]$_) } }
+            'checkhealth' { Invoke-VitraCheckhealth @arguments *>&1 | ForEach-Object { $lines.Add([string]$_) } }
         }
 
         return ($lines -join "`n")
@@ -265,13 +265,13 @@ function New-TestHerdrMachine {
     # The fake keeps the state of the plugin, as the registry of Herdr does.
     $herdr = @(
         '@echo off'
-        'echo herdr %*>>"%NW_FAKE_LOG%"'
-        'if not "%XDG_CONFIG_HOME%"=="%NW_FAKE_CONFIG_HOME%" exit /b 9'
-        'if "%2"=="list" type "%NW_FAKE_HERDR%"'
+        'echo herdr %*>>"%VITRA_FAKE_LOG%"'
+        'if not "%XDG_CONFIG_HOME%"=="%VITRA_FAKE_CONFIG_HOME%" exit /b 9'
+        'if "%2"=="list" type "%VITRA_FAKE_HERDR%"'
         'if not "%2"=="link" exit /b 0'
-        'set "NW_ENABLED=true"'
-        'if "%4"=="--disabled" set "NW_ENABLED=false"'
-        'echo {"result":{"plugins":[{"plugin_id":"herdr-compose","enabled":%NW_ENABLED%}]}}>"%NW_FAKE_HERDR%"'
+        'set "VITRA_ENABLED=true"'
+        'if "%4"=="--disabled" set "VITRA_ENABLED=false"'
+        'echo {"result":{"plugins":[{"plugin_id":"herdr-compose","enabled":%VITRA_ENABLED%}]}}>"%VITRA_FAKE_HERDR%"'
         'exit /b 0'
     )
 
@@ -316,7 +316,7 @@ Test 'switch changes nothing when XDG_CONFIG_HOME has another value' {
 Test 'switch finds its User PATH entry in each form that Windows accepts' {
     $root = New-TestHerdrMachine
 
-    foreach ($entry in @('%NW_TEST_ROOT%\home\.local\bin', '"%NW_TEST_ROOT%/home/.LOCAL/bin/"')) {
+    foreach ($entry in @('%VITRA_TEST_ROOT%\home\.local\bin', '"%VITRA_TEST_ROOT%/home/.LOCAL/bin/"')) {
         $store = @{ Path = "C:\Other;$entry"; Writes = 0; Alternate = $false }
         Invoke-TestRealHome -Root $root -Store $store -Command 'switch' | Out-Null
         Assert-True ($store.Writes -eq 0) "Switch repeated the entry '$entry'."

@@ -6,7 +6,7 @@
                   the types of the schema in lib/configuration.ps1
     packages.md   the packages, sources, tools and modules of roles/, with the
                   comment of each package
-    cli.md        the output of nacre help
+    cli.md        the output of vitra help
 
     A setting without a comment above it and a package without a comment
     after it fail. -Check writes nothing and exits with 1 when a reference is
@@ -50,7 +50,7 @@ function Format-SchemaType {
     param($Schema)
     if ($Schema -is [string]) { return $Schema }
     if ($Schema.ContainsKey('*')) { return "map of $(Format-SchemaType $Schema['*'])" }
-    return '{ ' + ((Get-NwSortedKeys $Schema | ForEach-Object { "$_`: $(Format-SchemaType $Schema[$_])" }) -join '; ') + ' }'
+    return '{ ' + ((Get-VitraSortedKeys $Schema | ForEach-Object { "$_`: $(Format-SchemaType $Schema[$_])" }) -join '; ') + ' }'
 }
 
 function Get-SettingsReference {
@@ -69,7 +69,7 @@ function Get-SettingsReference {
         if ($comment.Count -eq 0) { throw "defaults.psd1: '$name' has no comment above it." }
         $value = $pair.Item2.Extent
         $source = @($file.Lines[($value.StartLineNumber - 1)..($value.EndLineNumber - 1)])
-        $type = "Type: ``$(Format-SchemaType $script:NwSchema[$name])``."
+        $type = "Type: ``$(Format-SchemaType $script:VitraSchema[$name])``."
         if ($source.Count -eq 1) { $type += " Default: ``$($value.Text)``." }
         $lines += @('', "## ``$name``", '', $type, '') + $comment
 
@@ -99,14 +99,14 @@ function Format-RoleCell {
 }
 
 function Get-PackagesReference {
-    $defaults = (Read-NwLayer -Path (Join-Path $root 'defaults.psd1')).Layer
+    $defaults = (Read-VitraLayer -Path (Join-Path $root 'defaults.psd1')).Layer
     $packages = @{}
     $content = @{}
 
     foreach ($path in Get-ChildItem -LiteralPath (Join-Path $root 'roles') -Filter '*.psd1') {
         $role = $path.BaseName
         $file = Read-DataFile $path.FullName
-        $layer = (Read-NwLayer -Path $path.FullName -Exclude 'Extends').Layer
+        $layer = (Read-VitraLayer -Path $path.FullName -Exclude 'Extends').Layer
         $comments = @{}
         foreach ($comment in $file.Comments) { $comments[$comment.Extent.StartLineNumber] = $comment.Text -replace '^#\s*', '' }
 
@@ -120,7 +120,7 @@ function Get-PackagesReference {
                 Add-RoleEntry -Entries $packages -Key $id -Role $role -Enable $enable
                 if (-not $enable) { continue }
                 $comment = $comments[$package.Item1.Extent.StartLineNumber]
-                if (-not $comment) { throw "$($path.Name): '$id' has no comment with its name in nacre or the reason for it." }
+                if (-not $comment) { throw "$($path.Name): '$id' has no comment with its name in Forma or the reason for it." }
                 $packages[$id].Text = $comment
             }
         }
@@ -145,17 +145,17 @@ function Get-PackagesReference {
         ''
         'Generated from `roles/` and its comments by `scripts/docs.ps1`. Do not edit it.'
         'The `workstation` role extends `minimal`. A machine can withdraw each entry.'
-        'The last column names the package of [nacre](https://github.com/abnertu/nacre), or says why only Windows has it.'
+        'The last column names the package of [Forma](https://github.com/abnertu/forma), or says why only Windows has it.'
         ''
-        '| WinGet id | Role | In nacre |'
+        '| WinGet id | Role | In Forma |'
         '| --- | --- | --- |'
-        Get-NwSortedKeys $packages | Where-Object { $packages[$_].In } | ForEach-Object { "| ``$_`` | $(Format-RoleCell $packages[$_]) | $($packages[$_].Text) |" }
+        Get-VitraSortedKeys $packages | Where-Object { $packages[$_].In } | ForEach-Object { "| ``$_`` | $(Format-RoleCell $packages[$_]) | $($packages[$_].Text) |" }
         ''
         '## Sources, tools and modules'
         ''
         '| Name | Kind | Role | Origin |'
         '| --- | --- | --- | --- |'
-        Get-NwSortedKeys $content | Where-Object { $content[$_].In } | ForEach-Object { "| ``$($content[$_].Name)`` | $($content[$_].Kind) | $(Format-RoleCell $content[$_]) | $($content[$_].Text) |" }
+        Get-VitraSortedKeys $content | Where-Object { $content[$_].In } | ForEach-Object { "| ``$($content[$_].Name)`` | $($content[$_].Kind) | $(Format-RoleCell $content[$_]) | $($content[$_].Text) |" }
     )
 }
 
@@ -163,10 +163,10 @@ function Get-CliReference {
     return @(
         '# CLI reference'
         ''
-        'Generated from `nacre help` by `scripts/docs.ps1`. Do not edit it.'
+        'Generated from `vitra help` by `scripts/docs.ps1`. Do not edit it.'
         ''
         '```text'
-        Get-NwHelpText (Join-Path $root 'nacre-windows.ps1')
+        Get-VitraHelpText (Join-Path $root 'vitra-core.ps1')
         '```'
     )
 }
@@ -182,9 +182,9 @@ $stale = @()
 foreach ($name in $references.Keys) {
     $path = Join-Path (Join-Path $root 'docs\reference') $name
     $text = ($references[$name] -join "`n") + "`n"
-    if ((Test-Path -LiteralPath $path) -and (Read-NwTextForReplace $path).Replace("`r`n", "`n") -ceq $text) { continue }
+    if ((Test-Path -LiteralPath $path) -and (Read-VitraTextForReplace $path).Replace("`r`n", "`n") -ceq $text) { continue }
     $stale += $name
-    if (-not $Check) { Write-NwText $path $text; Write-Host "Wrote docs/reference/$name" }
+    if (-not $Check) { Write-VitraText $path $text; Write-Host "Wrote docs/reference/$name" }
 }
 
 if ($Check -and $stale.Count -gt 0) {

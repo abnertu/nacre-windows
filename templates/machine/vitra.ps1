@@ -1,8 +1,8 @@
 #Requires -Version 5.1
-# Machine entry point. It runs the nacre-windows core that
-# nacre-windows.lock.json pins, after it verifies the cached core.
+# Machine entry point. It runs the Vitra core that
+# vitra.lock.json pins, after it verifies the cached core.
 #
-# '.\nacre.ps1 help' lists the commands. The core runs each command except
+# '.\vitra.ps1 help' lists the commands. The core runs each command except
 # 'upgrade self', which this file runs.
 #
 # upgrade self pins the newest core on the lock's channel (Core.Ref: a branch,
@@ -48,27 +48,27 @@ if (-not $upgradeSelf) {
 }
 
 if ($Command -eq 'lock' -and $Names.Count -gt 0 -and [string]::Equals($Names[0], 'core', [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Usage: 'lock core' was removed. Run: .\nacre.ps1 upgrade self"
+    throw "Usage: 'lock core' was removed. Run: .\vitra.ps1 upgrade self"
 }
 
 # PowerShell names are case-insensitive, so this must not be named like -MachineRoot.
 $machineDirectory = $PSScriptRoot
 if ($MachineRoot) { $machineDirectory = (Resolve-Path -LiteralPath $MachineRoot).Path }
-$lockPath = Join-Path $machineDirectory 'nacre-windows.lock.json'
-$defaultRepo = 'abnertu/nacre-windows'
+$lockPath = Join-Path $machineDirectory 'vitra.lock.json'
+$defaultRepo = 'abnertu/vitra'
 # Tests point these at a local server.
 $apiBase = 'https://api.github.com'
-if ($env:NACRE_WINDOWS_GITHUB_API) { $apiBase = $env:NACRE_WINDOWS_GITHUB_API.TrimEnd('/') }
+if ($env:VITRA_GITHUB_API) { $apiBase = $env:VITRA_GITHUB_API.TrimEnd('/') }
 $archiveBase = 'https://github.com'
-if ($env:NACRE_WINDOWS_GITHUB_ARCHIVE) { $archiveBase = $env:NACRE_WINDOWS_GITHUB_ARCHIVE.TrimEnd('/') }
-$state = $env:NACRE_WINDOWS_STATE
-if (-not $state) { $state = Join-Path $env:LOCALAPPDATA 'nacre-windows' }
+if ($env:VITRA_GITHUB_ARCHIVE) { $archiveBase = $env:VITRA_GITHUB_ARCHIVE.TrimEnd('/') }
+$state = $env:VITRA_STATE
+if (-not $state) { $state = Join-Path $env:LOCALAPPDATA 'vitra' }
 $cacheRoot = Join-Path $state 'core'
 
 function Invoke-GitHubJson {
     param([string]$Path, [switch]$AllowMissing)
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'nacre-windows' }
+    $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'vitra' }
 
     try {
         $content = (Invoke-WebRequest -UseBasicParsing -Uri "$apiBase/$Path" -Headers $headers).Content
@@ -155,7 +155,7 @@ function Get-CachedCore {
     $core = Join-Path $cacheRoot $Pin.Rev
     $recordPath = $core + '.json'
 
-    if ((Test-Path -LiteralPath $recordPath) -and (Test-Path -LiteralPath (Join-Path $core 'nacre-windows.ps1'))) {
+    if ((Test-Path -LiteralPath $recordPath) -and (Test-Path -LiteralPath (Join-Path $core 'vitra-core.ps1'))) {
         $record = ConvertFrom-Json ([IO.File]::ReadAllText($recordPath))
         if ($record.Sha256 -ne $Pin.Sha256) { throw "Cached core $core has archive hash $($record.Sha256), not the pinned $($Pin.Sha256). Delete '$core' and '$recordPath', then run again." }
         $tree = Get-TreeHash $core
@@ -163,7 +163,7 @@ function Get-CachedCore {
         return $core
     }
 
-    $temporary = Join-Path ([IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
+    $temporary = Join-Path ([IO.Path]::GetTempPath()) ('vitra-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
 
     try {
         $sha = Save-CoreArchive -Repo $Pin.Repo -Commit $Pin.Rev -OutFile $temporary
@@ -239,7 +239,7 @@ function Write-CorePin {
     }
 
     # Keep this mutex name in sync with the core lock command.
-    $mutex = [Threading.Mutex]::new($false, "Global\nacre-windows-lock-$key")
+    $mutex = [Threading.Mutex]::new($false, "Global\vitra-lock-$key")
 
     try {
         try { [void]$mutex.WaitOne() } catch [Threading.AbandonedMutexException] { }
@@ -278,7 +278,7 @@ function Test-BranchName {
 }
 
 # A console that can answer: no -NonInteractive (any prefix from -noni) and
-# no redirected input. Tests force one with NACRE_WINDOWS_INTERACTIVE=1.
+# no redirected input. Tests force one with VITRA_INTERACTIVE=1.
 function Test-Interactive {
     if (-not [Environment]::UserInteractive) { return $false }
 
@@ -286,8 +286,8 @@ function Test-Interactive {
         if ($argument -match '^-noni(n(t(e(r(a(c(t(i(v(e)?)?)?)?)?)?)?)?)?)?$') { return $false }
     }
 
-    # Tests set NACRE_WINDOWS_INTERACTIVE=1 to read answers from redirected input.
-    return ($env:NACRE_WINDOWS_INTERACTIVE -eq '1' -or -not [Console]::IsInputRedirected)
+    # Tests set VITRA_INTERACTIVE=1 to read answers from redirected input.
+    return ($env:VITRA_INTERACTIVE -eq '1' -or -not [Console]::IsInputRedirected)
 }
 
 function Format-Revision {
@@ -306,7 +306,7 @@ function Invoke-Core {
     # Never capture this call: WinGet then sees redirected output and drops
     # its progress, colors and console encoding. The exit code goes through
     # a script variable instead of the output.
-    & (Join-Path $Core 'nacre-windows.ps1') @arguments
+    & (Join-Path $Core 'vitra-core.ps1') @arguments
     $script:ExitCode = $LASTEXITCODE
 }
 
@@ -345,17 +345,17 @@ function Invoke-UpgradeSelf {
         $label = $newRef
     } else {
         $latest = Invoke-GitHubJson "repos/$repo/releases/latest" -AllowMissing
-        if ($null -eq $latest) { throw "$repo has no release yet. Run: .\nacre.ps1 upgrade self -Ref <branch>" }
+        if ($null -eq $latest) { throw "$repo has no release yet. Run: .\vitra.ps1 upgrade self -Ref <branch>" }
         $tag = [string]$latest.tag_name
         $commit = [string](Invoke-GitHubJson "repos/$repo/commits/$(ConvertTo-UrlPath $tag)").sha
         $label = $tag
 
         if (-not $explicit -and $null -ne $current -and $current.Rev -ne $commit) {
             $comparison = Invoke-GitHubJson "repos/$repo/compare/$(ConvertTo-UrlPath $tag)...$($current.Rev)" -AllowMissing
-            if ($null -eq $comparison) { throw "The pinned commit $($current.Rev) was not found in $repo. Run: .\nacre.ps1 upgrade self -Release" }
+            if ($null -eq $comparison) { throw "The pinned commit $($current.Rev) was not found in $repo. Run: .\vitra.ps1 upgrade self -Release" }
 
             if (@('ahead', 'diverged') -contains [string]$comparison.status) {
-                throw "The pinned commit $($current.Rev) is not behind the newest release $tag at $commit (GitHub: $($comparison.status)). Run '.\nacre.ps1 upgrade self -Ref main' to follow main, or '.\nacre.ps1 upgrade self -Release' to pin $tag."
+                throw "The pinned commit $($current.Rev) is not behind the newest release $tag at $commit (GitHub: $($comparison.status)). Run '.\vitra.ps1 upgrade self -Ref main' to follow main, or '.\vitra.ps1 upgrade self -Release' to pin $tag."
             }
         }
     }
@@ -365,7 +365,7 @@ function Invoke-UpgradeSelf {
     if ($null -ne $current -and $current.Rev -eq $commit -and $oldRef -eq $newRef) {
         $core = Get-CachedCore $current
     } else {
-        $temporary = Join-Path ([IO.Path]::GetTempPath()) ('nacre-windows-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
+        $temporary = Join-Path ([IO.Path]::GetTempPath()) ('vitra-' + [guid]::NewGuid().ToString('N') + '.tar.gz')
 
         try {
             $sha = Save-CoreArchive -Repo $repo -Commit $commit -OutFile $temporary
@@ -383,7 +383,7 @@ function Invoke-UpgradeSelf {
 
     $oldCommit = ''
     if ($null -ne $current) { $oldCommit = [string]$current.Rev }
-    Write-Host "nacre-windows: $(Format-Revision $oldCommit $oldRef) -> $(Format-Revision $commit $label)"
+    Write-Host "Vitra: $(Format-Revision $oldCommit $oldRef) -> $(Format-Revision $commit $label)"
 
     Invoke-Core -Core $core -CoreCommand 'plan'
     if ($script:ExitCode -ne 0) { return }
@@ -397,7 +397,7 @@ function Invoke-UpgradeSelf {
     }
 
     if (-not $apply) {
-        Write-Host 'Not applied. Run: nacre switch'
+        Write-Host 'Not applied. Run: vitra switch'
         $script:ExitCode = 0
         return
     }
@@ -415,11 +415,11 @@ $core = $OverrideCore
 
 if (-not $core) {
     $pin = Get-CorePin
-    if ($null -eq $pin) { throw "No core pin in '$lockPath'. Run: .\nacre.ps1 upgrade self" }
+    if ($null -eq $pin) { throw "No core pin in '$lockPath'. Run: .\vitra.ps1 upgrade self" }
     if ($pin.Rev -notmatch '^[0-9a-f]{40}$' -or $pin.Sha256 -notmatch '^[0-9a-f]{64}$') { throw "'$lockPath' has an invalid core pin." }
     $core = Get-CachedCore $pin
-} elseif (-not (Test-Path -LiteralPath (Join-Path $core 'nacre-windows.ps1'))) {
-    throw "'$core' is not a nacre-windows checkout."
+} elseif (-not (Test-Path -LiteralPath (Join-Path $core 'vitra-core.ps1'))) {
+    throw "'$core' is not a Vitra checkout."
 }
 
 $forward = @{ Machine = $machineDirectory }
@@ -428,5 +428,5 @@ foreach ($key in $PSBoundParameters.Keys) {
     if ($key -ne 'OverrideCore') { $forward[$key] = $PSBoundParameters[$key] }
 }
 
-& (Join-Path $core 'nacre-windows.ps1') @forward
+& (Join-Path $core 'vitra-core.ps1') @forward
 exit $LASTEXITCODE

@@ -2,9 +2,9 @@
 Set-StrictMode -Version Latest
 
 # Windows defines these names in both scopes itself; PATH is merged.
-$script:NwBothScopeNames = @('Path', 'TEMP', 'TMP')
+$script:VitraBothScopeNames = @('Path', 'TEMP', 'TMP')
 
-function Get-NwEnvironmentIssues {
+function Get-VitraEnvironmentIssues {
     param(
         [System.Collections.IDictionary]$MachineVariables = [Environment]::GetEnvironmentVariables('Machine'),
         [System.Collections.IDictionary]$UserVariables = [Environment]::GetEnvironmentVariables('User'),
@@ -45,15 +45,15 @@ function Get-NwEnvironmentIssues {
         $variables = $MachineVariables
         if ($scope -eq 'User') { $variables = $UserVariables }
 
-        foreach ($name in (Get-NwSortedKeys $variables)) {
+        foreach ($name in (Get-VitraSortedKeys $variables)) {
             if (-not $variables[$name]) { $issues += "$scope variable '$name' has an empty value." }
         }
     }
 
     $machineNames = @($MachineVariables.Keys | ForEach-Object { [string]$_ })
 
-    foreach ($name in (Get-NwSortedKeys $UserVariables)) {
-        if ($script:NwBothScopeNames -contains $name) { continue }
+    foreach ($name in (Get-VitraSortedKeys $UserVariables)) {
+        if ($script:VitraBothScopeNames -contains $name) { continue }
 
         if ($machineNames -contains $name) {
             $issues += "'$name' is defined in both Machine and User scopes; the User value wins."
@@ -63,11 +63,11 @@ function Get-NwEnvironmentIssues {
     return , $issues
 }
 
-function Get-NwCommandIssues {
+function Get-VitraCommandIssues {
     param([System.Collections.IDictionary]$Commands)
     $issues = @()
 
-    foreach ($name in (Get-NwSortedKeys $Commands)) {
+    foreach ($name in (Get-VitraSortedKeys $Commands)) {
         if (-not $Commands[$name]) { continue }
         $paths = @(Get-Command -Name $name -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
         # One installation can expose foo.exe and foo.cmd in one directory.
@@ -83,7 +83,7 @@ function Get-NwCommandIssues {
     return , $issues
 }
 
-function Get-NwDefaultModulePath {
+function Get-VitraDefaultModulePath {
     param([string]$Executable)
     # Clear the inherited path before PowerShell computes its startup defaults.
     $start = [Diagnostics.ProcessStartInfo]::new()
@@ -111,25 +111,25 @@ function Get-NwDefaultModulePath {
     }
 }
 
-function Get-NwModulePathIssues {
+function Get-VitraModulePathIssues {
     param($Build, [string]$Documents)
-    if ((Test-NwAlternateHome) -or -not $Documents) { return }
+    if ((Test-VitraAlternateHome) -or -not $Documents) { return }
     $editions = @($Build.Modules.Values | ForEach-Object { $_['Editions'] })
-    $declaredDocuments = Get-NwDocumentsDirectory
+    $declaredDocuments = Get-VitraDocumentsDirectory
 
     foreach ($edition in @('Desktop', 'Core')) {
         if ($edition -notin $editions) { continue }
-        $executable = Get-NwPolicyExecutable $edition
+        $executable = Get-VitraPolicyExecutable $edition
         if (-not $executable) { continue }
 
         try {
-            $entries = (Get-NwDefaultModulePath $executable) -split [IO.Path]::PathSeparator
+            $entries = (Get-VitraDefaultModulePath $executable) -split [IO.Path]::PathSeparator
         } catch {
             "Could not check the default PSModulePath for PowerShell $edition."
             continue
         }
 
-        $folder = $script:NwModuleEditionFolders[$edition]
+        $folder = $script:VitraModuleEditionFolders[$edition]
         $root = Join-Path (Join-Path $Documents $folder) 'Modules'
         $declaredRoot = Join-Path (Join-Path $declaredDocuments $folder) 'Modules'
 
@@ -146,47 +146,47 @@ function Get-NwModulePathIssues {
 
 # The findings of one check: a warn line for each problem, a note line for
 # each advice, or one ok line with the healthy state.
-function New-NwFinding {
+function New-VitraFinding {
     param([string]$Label, [string]$Fine, [string[]]$Problems = @(), [string[]]$Notes = @())
     foreach ($text in $Problems) { if ($text) { @{ State = 'warn'; Label = $Label; Text = $text } } }
     foreach ($text in $Notes) { if ($text) { @{ State = 'note'; Label = $Label; Text = $text } } }
     if (-not ($Problems + $Notes | Where-Object { $_ })) { @{ State = 'ok'; Label = $Label; Text = $Fine } }
 }
 
-function Get-NwSwitchFinding {
+function Get-VitraSwitchFinding {
     param($Build)
-    $path = Join-Path (Get-NwStateRoot) 'current.json'
-    if (-not (Test-Path -LiteralPath $path)) { return (New-NwFinding -Label 'switch' -Problems 'This host has no completed switch. Run nacre switch.') }
-    $current = Read-NwJson $path
+    $path = Join-Path (Get-VitraStateRoot) 'current.json'
+    if (-not (Test-Path -LiteralPath $path)) { return (New-VitraFinding -Label 'switch' -Problems 'This host has no completed switch. Run vitra switch.') }
+    $current = Read-VitraJson $path
     $problem = ''
-    if ($current['Id'] -ne $Build.Id) { $problem = "The configuration changed since the last switch ($($current['Id']) -> $($Build.Id)). Run nacre switch." }
-    New-NwFinding -Label 'switch' -Problems $problem -Fine "the configuration matches the last switch ($($Build.Id))"
+    if ($current['Id'] -ne $Build.Id) { $problem = "The configuration changed since the last switch ($($current['Id']) -> $($Build.Id)). Run vitra switch." }
+    New-VitraFinding -Label 'switch' -Problems $problem -Fine "the configuration matches the last switch ($($Build.Id))"
 }
 
-function Get-NwPendingFinding {
-    $path = Join-Path (Get-NwStateRoot) 'pending.json'
+function Get-VitraPendingFinding {
+    $path = Join-Path (Get-VitraStateRoot) 'pending.json'
     $problem = ''
 
     if (Test-Path -LiteralPath $path) {
-        $pending = Read-NwJson $path
-        $problem = "The switch to $($pending['Id']) started at $($pending['Started']) and did not finish. Run nacre switch."
+        $pending = Read-VitraJson $path
+        $problem = "The switch to $($pending['Id']) started at $($pending['Started']) and did not finish. Run vitra switch."
     }
 
-    New-NwFinding -Label 'pending' -Problems $problem -Fine 'no interrupted switch'
+    New-VitraFinding -Label 'pending' -Problems $problem -Fine 'no interrupted switch'
 }
 
-function Get-NwPackageFinding {
+function Get-VitraPackageFinding {
     param($Build)
-    $drift = Get-NwPackageDrift $Build.Config
+    $drift = Get-VitraPackageDrift $Build.Config
     $problems = $drift.Lines
     if ($drift.Failure) { $problems = "The package check failed: $($drift.Failure)" }
-    New-NwFinding -Label 'packages' -Problems $problems -Fine 'each declared package is installed'
+    New-VitraFinding -Label 'packages' -Problems $problems -Fine 'each declared package is installed'
 }
 
-function Get-NwHomeFinding {
+function Get-VitraHomeFinding {
     param($Build)
-    if (-not (Test-NwCommand 'chezmoi')) { return (New-NwFinding -Label 'home' -Problems 'chezmoi is not on PATH.') }
-    $status = @(& chezmoi @(@('status') + (Get-NwChezmoiArguments $Build.Path)) 2>&1 | ForEach-Object { [string]$_ })
+    if (-not (Test-VitraCommand 'chezmoi')) { return (New-VitraFinding -Label 'home' -Problems 'chezmoi is not on PATH.') }
+    $status = @(& chezmoi @(@('status') + (Get-VitraChezmoiArguments $Build.Path)) 2>&1 | ForEach-Object { [string]$_ })
     $problems = @()
 
     if ($LASTEXITCODE -ne 0) {
@@ -195,73 +195,73 @@ function Get-NwHomeFinding {
         $problems = @($status | ForEach-Object { "A home file differs from the artifact: $_" })
     }
 
-    New-NwFinding -Label 'home' -Problems $problems -Fine 'the home files match the artifact'
+    New-VitraFinding -Label 'home' -Problems $problems -Fine 'the home files match the artifact'
 }
 
-function Get-NwSourceFindings {
+function Get-VitraSourceFindings {
     param($Build)
-    New-NwFinding -Label 'sources' -Problems (Get-NwSourceIssues $Build) -Fine 'each source directory has one owner'
-    $names = @(Get-NwSortedKeys $Build.Links)
+    New-VitraFinding -Label 'sources' -Problems (Get-VitraSourceIssues $Build) -Fine 'each source directory has one owner'
+    $names = @(Get-VitraSortedKeys $Build.Links)
 
     $missing = @(foreach ($name in $names) {
             $link = $Build.Links[$name]
-            if ((Get-NwTargetState -Target $link.Target -Path $link.Path).State -eq 'missing') { "$name is not linked to '$($link.Path)'. Run nacre switch." }
+            if ((Get-VitraTargetState -Target $link.Target -Path $link.Path).State -eq 'missing') { "$name is not linked to '$($link.Path)'. Run vitra switch." }
         })
 
     $fine = 'no Development links'
     if ($names.Count -gt 0) { $fine = "linked to a local worktree: $($names -join ', ')" }
-    New-NwFinding -Label 'develop' -Problems $missing -Fine $fine
+    New-VitraFinding -Label 'develop' -Problems $missing -Fine $fine
 }
 
-function Get-NwModuleFindings {
+function Get-VitraModuleFindings {
     param($Build)
-    $modules = Get-NwModuleState $Build
-    $problems = @($modules.Blocking) + @(Get-NwModulePathIssues -Build $Build -Documents $modules.Documents)
+    $modules = Get-VitraModuleState $Build
+    $problems = @($modules.Blocking) + @(Get-VitraModulePathIssues -Build $Build -Documents $modules.Documents)
 
     foreach ($install in $modules.Installs) {
-        $problems += "PowerShell module '$($install.Id)' version '$($install.Pin.ModuleVersion)' is missing from '$($install.VersionPath)'. Run nacre switch."
+        $problems += "PowerShell module '$($install.Id)' version '$($install.Pin.ModuleVersion)' is missing from '$($install.VersionPath)'. Run vitra switch."
     }
 
-    New-NwFinding -Label 'modules' -Problems $problems -Notes $modules.Warnings -Fine 'each declared module version is installed'
-    New-NwFinding -Label 'policy' -Problems @(Get-NwModulePolicyChanges $Build | ForEach-Object { $_.Message }) -Fine 'the execution policy lets each managed module load'
+    New-VitraFinding -Label 'modules' -Problems $problems -Notes $modules.Warnings -Fine 'each declared module version is installed'
+    New-VitraFinding -Label 'policy' -Problems @(Get-VitraModulePolicyChanges $Build | ForEach-Object { $_.Message }) -Fine 'the execution policy lets each managed module load'
 }
 
-function Get-NwEnvironmentFindings {
+function Get-VitraEnvironmentFindings {
     param($Build)
-    $configHome = Get-NwConfigHomeState $Build.Config
+    $configHome = Get-VitraConfigHomeState $Build.Config
     $problem = ''
     if (@('current', 'alternate') -notcontains $configHome.State) { $problem = "XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'." }
-    New-NwFinding -Label 'config' -Problems $problem -Fine "XDG_CONFIG_HOME is '$($configHome.Desired)'"
+    New-VitraFinding -Label 'config' -Problems $problem -Fine "XDG_CONFIG_HOME is '$($configHome.Desired)'"
 
-    $directory = Get-NwUserPathAddition $Build
+    $directory = Get-VitraUserPathAddition $Build
     $problem = ''
-    if ($directory) { $problem = "'$directory' is not on the User PATH. Run nacre switch." }
-    New-NwFinding -Label 'path' -Problems $problem -Fine 'the User PATH holds the directory of the tools'
-    New-NwFinding -Label 'herdr' -Problems @(Get-NwHerdrPluginDrift $Build) -Fine 'each Herdr plugin is linked'
+    if ($directory) { $problem = "'$directory' is not on the User PATH. Run vitra switch." }
+    New-VitraFinding -Label 'path' -Problems $problem -Fine 'the User PATH holds the directory of the tools'
+    New-VitraFinding -Label 'herdr' -Problems @(Get-VitraHerdrPluginDrift $Build) -Fine 'each Herdr plugin is linked'
 
     # An alternate home is isolated from persistent user and machine settings.
-    if (-not (Test-NwAlternateHome)) {
-        New-NwFinding -Label 'env' -Problems (Get-NwEnvironmentIssues) -Fine 'no broken, repeated or shadowed variable'
+    if (-not (Test-VitraAlternateHome)) {
+        New-VitraFinding -Label 'env' -Problems (Get-VitraEnvironmentIssues) -Fine 'no broken, repeated or shadowed variable'
     }
 
-    New-NwFinding -Label 'commands' -Problems (Get-NwCommandIssues $Build.Config['Checkhealth']['Commands']) -Fine 'each expected command is in one PATH directory'
+    New-VitraFinding -Label 'commands' -Problems (Get-VitraCommandIssues $Build.Config['Checkhealth']['Commands']) -Fine 'each expected command is in one PATH directory'
 }
 
 # Print the findings. Return whether one of them is a problem.
-function Invoke-NwCheckhealth {
+function Invoke-VitraCheckhealth {
     param([string]$CoreRoot, [string]$MachineRoot)
-    $build = Invoke-NwBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
+    $build = Invoke-VitraBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
     $colors = @{ ok = 'Green'; note = 'Cyan'; warn = 'Yellow' }
     $problems = $false
 
     $checks = @(
-        { Get-NwSwitchFinding $build }
-        { Get-NwPendingFinding }
-        { Get-NwPackageFinding $build }
-        { Get-NwHomeFinding $build }
-        { Get-NwSourceFindings $build }
-        { Get-NwModuleFindings $build }
-        { Get-NwEnvironmentFindings $build }
+        { Get-VitraSwitchFinding $build }
+        { Get-VitraPendingFinding }
+        { Get-VitraPackageFinding $build }
+        { Get-VitraHomeFinding $build }
+        { Get-VitraSourceFindings $build }
+        { Get-VitraModuleFindings $build }
+        { Get-VitraEnvironmentFindings $build }
     )
 
     foreach ($check in $checks) {

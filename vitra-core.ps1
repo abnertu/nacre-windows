@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    nacre-windows: declare a Windows machine and converge it.
+    Vitra: declare a Windows machine and converge it.
 .DESCRIPTION
-    usage: nacre <command> [arguments] [-OverrideCore <path>]
+    usage: vitra <command> [arguments] [-OverrideCore <path>]
 
     Deployment
       plan                   show what switch would change; changes nothing
@@ -36,12 +36,12 @@
 
     -Yes accepts the WinGet configuration agreement and applies home files
     without a prompt. In upgrade self, it switches without a question.
-    In uninstall, it deletes the state of nacre-windows.
+    In uninstall, it deletes the state of Vitra.
     A command stops at an option that it does not use.
     -OverrideCore runs a local core checkout instead of the pinned core.
 
-    The nacre function of the core profile runs the machine's nacre.ps1 from
-    any directory. The checkout is NACRE_DIR, else ~/.config/nacre.
+    The vitra function of the core profile runs the machine's vitra.ps1 from
+    any directory. The checkout is VITRA_DIR, else ~/.config/vitra.
 #>
 
 # Windows PowerShell and PowerShell 7 read a help block only when it comes
@@ -97,12 +97,12 @@ foreach ($option in $optionCommands.Keys) {
 }
 
 if ($Command -eq 'help') {
-    Write-Output (Get-NwHelpText $PSCommandPath)
+    Write-Output (Get-VitraHelpText $PSCommandPath)
     return
 }
 
 if ($Command -eq 'version') {
-    Write-Output (Get-NwCoreVersion $coreRoot)
+    Write-Output (Get-VitraCoreVersion $coreRoot)
     return
 }
 
@@ -118,23 +118,23 @@ if ($Names.Count -gt 0 -and $Command -notin @('lock', 'upgrade', 'rollback', 'ch
 
 switch ($Command) {
     'build' {
-        $build = Invoke-NwBuild -CoreRoot $coreRoot -MachineRoot $machineRoot
+        $build = Invoke-VitraBuild -CoreRoot $coreRoot -MachineRoot $machineRoot
         Write-Output $build.Path
     }
-    'plan' { Invoke-NwPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
-    'switch' { Invoke-NwSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
-    'upgrade' { Invoke-NwSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
-    'status' { Invoke-NwStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }
-    'checkhealth' { if (Invoke-NwCheckhealth -CoreRoot $coreRoot -MachineRoot $machineRoot) { exit 1 } }
-    'packages' { Invoke-NwPackages -CoreRoot $coreRoot -MachineRoot $machineRoot -Json:$Json }
-    'changes' { Invoke-NwChanges -Names $Names }
-    'uninstall' { Invoke-NwUninstall -Yes:$Yes }
-    'generations' { Invoke-NwGenerations }
-    'rollback' { Invoke-NwRollback -Names $Names -Yes:$Yes }
+    'plan' { Invoke-VitraPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
+    'switch' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
+    'upgrade' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
+    'status' { Invoke-VitraStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }
+    'checkhealth' { if (Invoke-VitraCheckhealth -CoreRoot $coreRoot -MachineRoot $machineRoot) { exit 1 } }
+    'packages' { Invoke-VitraPackages -CoreRoot $coreRoot -MachineRoot $machineRoot -Json:$Json }
+    'changes' { Invoke-VitraChanges -Names $Names }
+    'uninstall' { Invoke-VitraUninstall -Yes:$Yes }
+    'generations' { Invoke-VitraGenerations }
+    'rollback' { Invoke-VitraRollback -Names $Names -Yes:$Yes }
     'lock' {
-        $config = Resolve-NwConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
+        $config = Resolve-VitraConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
 
-        Lock-NwPins -Config $config -LockPath (Join-Path $machineRoot $script:NwMachineLockName) `
+        Lock-VitraPins -Config $config -LockPath (Join-Path $machineRoot $script:VitraMachineLockName) `
             -LowerLockPaths @(Join-Path $coreRoot 'sources.lock.json') -Names $Names -Rev $Rev -Version $Version
     }
 }

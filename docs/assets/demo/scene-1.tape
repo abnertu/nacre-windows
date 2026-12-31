@@ -11,19 +11,19 @@ Set Theme "TokyoNight"
 Set TypingSpeed 60ms
 
 Hide
-Type `Set-Location $env:NW_DEMO_MACHINE; . $env:NW_DEMO_SESSION`
+Type `Set-Location $env:VITRA_DEMO_MACHINE; . $env:VITRA_DEMO_SESSION`
 Enter
 Wait+Screen@60s /(?m)^\$\s*$/
 Show
 
 Sleep 500ms
-Type ".\nacre.ps1 plan"
+Type ".\vitra.ps1 plan"
 Sleep 500ms
 Enter
 Wait+Screen@4m /(?m)^\$\s*$/
 Sleep 3s
 
 Hide
-Type "Stop-NwDemoSession"
+Type "Stop-VitraDemoSession"
 Enter
 Sleep 1s

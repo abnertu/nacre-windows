@@ -13,19 +13,19 @@ Set PlaybackSpeed 10
 Set TypingSpeed 600ms
 
 Hide
-Type `Set-Location $env:NW_DEMO_MACHINE; . $env:NW_DEMO_SESSION`
+Type `Set-Location $env:VITRA_DEMO_MACHINE; . $env:VITRA_DEMO_SESSION`
 Enter
 Wait+Screen@60s /(?m)^\$\s*$/
 Show
 
 Sleep 5s
-Type ".\nacre.ps1 switch -Yes"
+Type ".\vitra.ps1 switch -Yes"
 Sleep 5s
 Enter
 Wait+Screen@10m /(?m)^\$\s*$/
 Sleep 15s
 
 Hide
-Type "Stop-NwDemoSession"
+Type "Stop-VitraDemoSession"
 Enter
 Sleep 1s

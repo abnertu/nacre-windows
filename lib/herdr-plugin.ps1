@@ -2,17 +2,17 @@
 Set-StrictMode -Version Latest
 
 # The sources to link: Name -> plugin directory.
-function Get-NwHerdrPlugins {
+function Get-VitraHerdrPlugins {
     param($Build)
     $plugins = @{}
     # Herdr keeps its registry in the real home, not in an alternate one.
-    if (Test-NwAlternateHome) { return $plugins }
+    if (Test-VitraAlternateHome) { return $plugins }
 
     foreach ($name in $Build.Targets.Keys) {
         $source = $Build.Config['Sources'][$name]
 
         if ($source.ContainsKey('HerdrPlugin') -and $source['HerdrPlugin']) {
-            $plugins[$name] = Join-Path (Get-NwHomeRoot) ($Build.Targets[$name] -replace '/', '\')
+            $plugins[$name] = Join-Path (Get-VitraHomeRoot) ($Build.Targets[$name] -replace '/', '\')
         }
     }
 
@@ -21,26 +21,26 @@ function Get-NwHerdrPlugins {
 
 # Herdr finds its registry through XDG_CONFIG_HOME. A shell that is older than
 # the User variable does not have it.
-function Invoke-NwHerdr {
+function Invoke-VitraHerdr {
     param([System.Collections.IDictionary]$Config, [string[]]$Arguments)
     $saved = $env:XDG_CONFIG_HOME
-    $env:XDG_CONFIG_HOME = (Get-NwConfigHomeState $Config).Desired
+    $env:XDG_CONFIG_HOME = (Get-VitraConfigHomeState $Config).Desired
 
     try {
-        Invoke-NwNative -Command 'herdr' -Arguments $Arguments
+        Invoke-VitraNative -Command 'herdr' -Arguments $Arguments
     } finally {
         $env:XDG_CONFIG_HOME = $saved
     }
 }
 
 # 'enabled', 'disabled', or 'missing' while Herdr or the plugin is absent.
-function Get-NwHerdrPluginState {
+function Get-VitraHerdrPluginState {
     param([System.Collections.IDictionary]$Config, [string]$Directory)
     $manifest = Join-Path $Directory 'herdr-plugin.toml'
-    if (-not (Test-Path -LiteralPath $manifest) -or -not (Test-NwCommand 'herdr')) { return 'missing' }
+    if (-not (Test-Path -LiteralPath $manifest) -or -not (Test-VitraCommand 'herdr')) { return 'missing' }
     # The keys of a TOML file come before its tables, so the first id is the plugin's.
-    $id = [regex]::Match((Read-NwTextForReplace $manifest), '(?m)^id\s*=\s*"([^"]+)"').Groups[1].Value
-    $output = (Invoke-NwHerdr -Config $Config -Arguments @('plugin', 'list', '--json')) -join "`n"
+    $id = [regex]::Match((Read-VitraTextForReplace $manifest), '(?m)^id\s*=\s*"([^"]+)"').Groups[1].Value
+    $output = (Invoke-VitraHerdr -Config $Config -Arguments @('plugin', 'list', '--json')) -join "`n"
 
     foreach ($plugin in (ConvertFrom-Json $output).result.plugins) {
         if ($plugin.plugin_id -ceq $id) {
@@ -53,13 +53,13 @@ function Get-NwHerdrPluginState {
 }
 
 # One line for each plugin that switch would link, for plan and checkhealth.
-function Get-NwHerdrPluginDrift {
+function Get-VitraHerdrPluginDrift {
     param($Build)
-    $plugins = Get-NwHerdrPlugins $Build
+    $plugins = Get-VitraHerdrPlugins $Build
 
-    foreach ($name in (Get-NwSortedKeys $plugins)) {
+    foreach ($name in (Get-VitraSortedKeys $plugins)) {
         try {
-            $state = Get-NwHerdrPluginState -Config $Build.Config -Directory $plugins[$name]
+            $state = Get-VitraHerdrPluginState -Config $Build.Config -Directory $plugins[$name]
             if ($state -eq 'missing') { "Herdr has no plugin $name; switch links '$($plugins[$name])'." }
         } catch {
             "The check of the Herdr plugin $name failed: $($_.Exception.Message)"
@@ -69,16 +69,16 @@ function Get-NwHerdrPluginDrift {
 
 # Herdr keeps a copy of the manifest, so each switch links again. A plain link
 # also enables the plugin, against the operator's choice.
-function Set-NwHerdrPlugins {
+function Set-VitraHerdrPlugins {
     param($Build)
-    $plugins = Get-NwHerdrPlugins $Build
+    $plugins = Get-VitraHerdrPlugins $Build
     if ($plugins.Count -eq 0) { return }
 
-    if (-not (Test-NwCommand 'herdr')) {
+    if (-not (Test-VitraCommand 'herdr')) {
         throw 'herdr is not on PATH after the package stage. Open a new terminal, then switch again.'
     }
 
-    foreach ($name in (Get-NwSortedKeys $plugins)) {
+    foreach ($name in (Get-VitraSortedKeys $plugins)) {
         $directory = $plugins[$name]
 
         if (-not (Test-Path -LiteralPath $directory)) {
@@ -86,10 +86,10 @@ function Set-NwHerdrPlugins {
             continue
         }
 
-        $state = Get-NwHerdrPluginState -Config $Build.Config -Directory $directory
+        $state = Get-VitraHerdrPluginState -Config $Build.Config -Directory $directory
         $option = '--enabled'
         if ($state -eq 'disabled') { $option = '--disabled' }
-        Invoke-NwHerdr -Config $Build.Config -Arguments @('plugin', 'link', $directory, $option) | Out-Null
+        Invoke-VitraHerdr -Config $Build.Config -Arguments @('plugin', 'link', $directory, $option) | Out-Null
         if ($state -eq 'missing') { Write-Host "Linked Herdr plugin $name`: $directory" }
     }
 }

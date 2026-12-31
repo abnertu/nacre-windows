@@ -28,29 +28,29 @@ Test 'the role selects the package set and its sources' {
 
 Test 'an unknown setting fails with its path and file' {
     $root = New-TestMachine -Settings "    Packages = @{ 'Git.Git' = @{ Enabled = `$true } }"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Settings\.Packages\.Git\.Git\.Enabled is not a known setting"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "machine\.psd1"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "Settings\.Packages\.Git\.Git\.Enabled is not a known setting"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "machine\.psd1"
 }
 
 Test 'a value of the wrong type fails' {
     $root = New-TestMachine -Settings '    ConfigHome = 1'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) 'Settings\.ConfigHome must be a string'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'Settings\.ConfigHome must be a string'
 }
 
 Test 'a machine file without SchemaVersion fails' {
     $root = New-TestRoot
     Set-TestFile (Join-Path $root 'machine\machine.psd1') "@{ Role = 'minimal' }"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) 'must declare SchemaVersion'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'must declare SchemaVersion'
 }
 
 Test 'an unknown role lists the known roles' {
     $root = New-TestMachine -Settings "    Role = 'server'"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Unknown role 'server'\. Known roles: .*workstation"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "Unknown role 'server'\. Known roles: .*workstation"
 }
 
 Test 'a machine file cannot run code' {
     $root = New-TestMachine -Settings "    Role = (Get-Date).ToString()"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) 'Cannot read'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'Cannot read'
 }
 
 Test 'Modules takes the shorthand and AcceptLicense' {
@@ -72,7 +72,7 @@ Test 'Modules rejects an unknown key, a missing Enable and a reserved or invalid
 
     foreach ($settings in $cases.Keys) {
         $root = New-TestMachine -Settings "    $settings"
-        Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) $cases[$settings]
+        Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) $cases[$settings]
     }
 
     $root = New-TestMachine -Settings "    Modules = @{ 'COM10' = `$false; 'Console' = `$false; 'Core.Utils' = `$false }"
@@ -81,5 +81,5 @@ Test 'Modules rejects an unknown key, a missing Enable and a reserved or invalid
 
 Test 'Sources reserves core without regard to case' {
     $root = New-TestMachine -Settings '    Sources = @{ cOrE = $false }'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) 'reserved source name'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'reserved source name'
 }

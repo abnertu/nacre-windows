@@ -2,22 +2,22 @@
 # BOM-less script as the ANSI code page.
 Set-StrictMode -Version Latest
 
-function Get-NwStateRoot {
-    if ($env:NACRE_WINDOWS_STATE) { return $env:NACRE_WINDOWS_STATE }
+function Get-VitraStateRoot {
+    if ($env:VITRA_STATE) { return $env:VITRA_STATE }
     if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is required.' }
-    return (Join-Path $env:LOCALAPPDATA 'nacre-windows')
+    return (Join-Path $env:LOCALAPPDATA 'vitra')
 }
 
 # An alternate home is a disposable destination: switch never writes
 # persistent environment variables for it.
-function Test-NwAlternateHome { return [bool]$env:NACRE_WINDOWS_HOME }
+function Test-VitraAlternateHome { return [bool]$env:VITRA_HOME }
 
-function Get-NwHomeRoot {
-    if ($env:NACRE_WINDOWS_HOME) { return $env:NACRE_WINDOWS_HOME }
+function Get-VitraHomeRoot {
+    if ($env:VITRA_HOME) { return $env:VITRA_HOME }
     return $HOME
 }
 
-function New-NwDirectory {
+function New-VitraDirectory {
     param([string]$Path)
 
     if (-not (Test-Path -LiteralPath $Path)) {
@@ -26,15 +26,15 @@ function New-NwDirectory {
 }
 
 # Generated text is UTF-8 without BOM and uses LF line endings.
-function Write-NwText {
+function Write-VitraText {
     param([string]$Path, [string]$Content)
     $parent = Split-Path -Parent $Path
-    if ($parent) { New-NwDirectory $parent }
+    if ($parent) { New-VitraDirectory $parent }
     $encoding = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($Path, $Content.Replace("`r`n", "`n"), $encoding)
 }
 
-function Get-NwTextSha256 {
+function Get-VitraTextSha256 {
     param([string]$Text)
     $sha = [System.Security.Cryptography.SHA256]::Create()
 
@@ -46,19 +46,19 @@ function Get-NwTextSha256 {
     }
 }
 
-function Get-NwFileSha256 {
+function Get-VitraFileSha256 {
     param([string]$Path)
     return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
 }
 
-function Get-NwSortedKeys {
+function Get-VitraSortedKeys {
     param([System.Collections.IDictionary]$Map)
     [string[]]$keys = @($Map.Keys | ForEach-Object { [string]$_ })
     [System.Array]::Sort($keys, [System.StringComparer]::Ordinal)
     return $keys
 }
 
-function ConvertTo-NwJsonString {
+function ConvertTo-VitraJsonString {
     param([string]$Text)
     $builder = New-Object System.Text.StringBuilder
     [void]$builder.Append('"')
@@ -86,7 +86,7 @@ function ConvertTo-NwJsonString {
 # Deterministic JSON with ordinal key order. ConvertTo-Json formats
 # differently in Windows PowerShell 5.1 and PowerShell 7, so content
 # hashes would depend on the host.
-function ConvertTo-NwJson {
+function ConvertTo-VitraJson {
     param($Value, [int]$Depth = 0)
     $pad = '  ' * $Depth
     $inner = '  ' * ($Depth + 1)
@@ -97,7 +97,7 @@ function ConvertTo-NwJson {
         return 'false'
     }
 
-    if ($Value -is [string]) { return (ConvertTo-NwJsonString $Value) }
+    if ($Value -is [string]) { return (ConvertTo-VitraJsonString $Value) }
 
     if ($Value -is [int] -or $Value -is [long]) {
         return $Value.ToString([System.Globalization.CultureInfo]::InvariantCulture)
@@ -112,11 +112,11 @@ function ConvertTo-NwJson {
     }
 
     if ($Value -is [System.Collections.IDictionary]) {
-        $keys = @(Get-NwSortedKeys $Value)
+        $keys = @(Get-VitraSortedKeys $Value)
         if ($keys.Count -eq 0) { return '{}' }
 
         $items = foreach ($key in $keys) {
-            $inner + (ConvertTo-NwJsonString $key) + ': ' + (ConvertTo-NwJson $Value[$key] ($Depth + 1))
+            $inner + (ConvertTo-VitraJsonString $key) + ': ' + (ConvertTo-VitraJson $Value[$key] ($Depth + 1))
         }
 
         return "{`n" + ($items -join ",`n") + "`n$pad}"
@@ -125,7 +125,7 @@ function ConvertTo-NwJson {
     if ($Value -is [System.Collections.IEnumerable]) {
         $list = @($Value)
         if ($list.Count -eq 0) { return '[]' }
-        $items = foreach ($item in $list) { $inner + (ConvertTo-NwJson $item ($Depth + 1)) }
+        $items = foreach ($item in $list) { $inner + (ConvertTo-VitraJson $item ($Depth + 1)) }
         return "[`n" + ($items -join ",`n") + "`n$pad]"
     }
 
@@ -133,7 +133,7 @@ function ConvertTo-NwJson {
 }
 
 # ConvertFrom-Json in Windows PowerShell 5.1 has no -AsHashtable.
-function ConvertTo-NwHashtable {
+function ConvertTo-VitraHashtable {
     param($Value)
     if ($null -eq $Value) { return $null }
 
@@ -141,20 +141,20 @@ function ConvertTo-NwHashtable {
         $map = @{}
 
         foreach ($property in $Value.PSObject.Properties) {
-            $map[$property.Name] = ConvertTo-NwHashtable $property.Value
+            $map[$property.Name] = ConvertTo-VitraHashtable $property.Value
         }
 
         return $map
     }
 
     if ($Value -is [System.Collections.IEnumerable] -and -not ($Value -is [string])) {
-        return , @($Value | ForEach-Object { ConvertTo-NwHashtable $_ })
+        return , @($Value | ForEach-Object { ConvertTo-VitraHashtable $_ })
     }
 
     return $Value
 }
 
-function ConvertFrom-NwJsonToken {
+function ConvertFrom-VitraJsonToken {
     param($Token)
 
     switch ($Token.get_Type().ToString()) {
@@ -162,26 +162,26 @@ function ConvertFrom-NwJsonToken {
             $result = @{}
 
             foreach ($property in $Token.Properties()) {
-                $result[$property.Name] = ConvertFrom-NwJsonToken $property.get_Value()
+                $result[$property.Name] = ConvertFrom-VitraJsonToken $property.get_Value()
             }
 
             return $result
         }
-        'Array' { return , @($Token.Children() | ForEach-Object { ConvertFrom-NwJsonToken $_ }) }
+        'Array' { return , @($Token.Children() | ForEach-Object { ConvertFrom-VitraJsonToken $_ }) }
         default { return $Token.get_Value() }
     }
 }
 
-function Read-NwTextForReplace {
+function Read-VitraTextForReplace {
     param([string]$Path)
     $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
     $reader = [IO.StreamReader]::new($stream)
     try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
-function Read-NwJson {
+function Read-VitraJson {
     param([string]$Path)
-    $text = Read-NwTextForReplace $Path
+    $text = Read-VitraTextForReplace $Path
 
     if (-not $text.TrimStart().StartsWith('{', [StringComparison]::Ordinal)) {
         throw "'$Path' is not a JSON object."
@@ -194,28 +194,28 @@ function Read-NwJson {
             $reader.DateParseHandling = [Newtonsoft.Json.DateParseHandling]::None
             $document = [Newtonsoft.Json.Linq.JObject]::Load($reader)
             if ($reader.Read()) { throw "'$Path' has data after its JSON object." }
-            return (ConvertFrom-NwJsonToken $document)
+            return (ConvertFrom-VitraJsonToken $document)
         } finally {
             $reader.Dispose()
         }
     }
 
-    return (ConvertTo-NwHashtable (ConvertFrom-Json $text))
+    return (ConvertTo-VitraHashtable (ConvertFrom-Json $text))
 }
 
-function Write-NwJson {
+function Write-VitraJson {
     param([string]$Path, $Value)
-    Write-NwText $Path ((ConvertTo-NwJson $Value) + "`n")
+    Write-VitraText $Path ((ConvertTo-VitraJson $Value) + "`n")
 }
 
 # Write a record of the state directory in one step, so that a crash leaves the
 # earlier record or none. The text is on the disk before the rename. The caller
 # holds the state lock, so one name for the temporary file is enough.
-function Write-NwRecord {
+function Write-VitraRecord {
     param([string]$Path, $Value)
-    New-NwDirectory (Split-Path -Parent $Path)
+    New-VitraDirectory (Split-Path -Parent $Path)
     $temporary = "$Path.tmp"
-    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes((ConvertTo-NwJson $Value) + "`n")
+    $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes((ConvertTo-VitraJson $Value) + "`n")
 
     try {
         $stream = [IO.File]::Create($temporary)
@@ -241,16 +241,16 @@ function Write-NwRecord {
 # the file or directory that the lock protects, and $MutexKind separates the
 # locks of one path. The block sees the variables of its caller, so the names
 # here must not hide them.
-function Invoke-NwLocked {
+function Invoke-VitraLocked {
     param([string]$MutexKind, [string]$MutexPath, [scriptblock]$MutexBody)
-    $mutexKey = Get-NwTextSha256 ([IO.Path]::GetFullPath($MutexPath).TrimEnd('\').ToUpperInvariant())
-    $mutex = New-Object Threading.Mutex($false, "Global\nacre-windows-$MutexKind-$mutexKey")
+    $mutexKey = Get-VitraTextSha256 ([IO.Path]::GetFullPath($MutexPath).TrimEnd('\').ToUpperInvariant())
+    $mutex = New-Object Threading.Mutex($false, "Global\vitra-$MutexKind-$mutexKey")
     $mutexHeld = $false
 
     try {
         # An abandoned lock belongs to this process: its owner ended without a release.
         try { $mutexHeld = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $mutexHeld = $true }
-        if (-not $mutexHeld) { Write-Host "Another nacre-windows run uses '$MutexPath'. This run waits for its end." }
+        if (-not $mutexHeld) { Write-Host "Another Vitra run uses '$MutexPath'. This run waits for its end." }
 
         # Short waits, because PowerShell handles Ctrl+C only between them.
         while (-not $mutexHeld) {
@@ -265,18 +265,18 @@ function Invoke-NwLocked {
 }
 
 # Run a native command attached to the console, so interactive prompts and
-# colors work. Callers read $script:NwExitCode after -AllowFailure.
-function Invoke-NwNative {
+# colors work. Callers read $script:VitraExitCode after -AllowFailure.
+function Invoke-VitraNative {
     param([string]$Command, [string[]]$Arguments, [switch]$AllowFailure)
     & $Command @Arguments
-    $script:NwExitCode = $LASTEXITCODE
+    $script:VitraExitCode = $LASTEXITCODE
 
-    if (-not $AllowFailure -and $script:NwExitCode -ne 0) {
-        throw "'$Command $($Arguments -join ' ')' failed with exit code $($script:NwExitCode)."
+    if (-not $AllowFailure -and $script:VitraExitCode -ne 0) {
+        throw "'$Command $($Arguments -join ' ')' failed with exit code $($script:VitraExitCode)."
     }
 }
 
-function Test-NwCommand {
+function Test-VitraCommand {
     param([string]$Name)
     return [bool](Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue)
 }
@@ -284,7 +284,7 @@ function Test-NwCommand {
 # Add persistent PATH entries that this process does not have yet, such as
 # the directory of a package that WinGet just installed. Existing process
 # entries keep their order.
-function Update-NwProcessPath {
+function Update-VitraProcessPath {
     $current = @($env:Path -split ';' | Where-Object { $_ })
     $known = @{}
     foreach ($entry in $current) { $known[$entry.TrimEnd('\').ToLowerInvariant()] = $true }
@@ -311,7 +311,7 @@ function Update-NwProcessPath {
 
 # The description in the help block of a script. Get-Help translates its
 # headings and wraps the text at the width of the console.
-function Get-NwHelpText {
+function Get-VitraHelpText {
     param([string]$Path)
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
     return $ast.GetHelpContent().Description.TrimEnd()

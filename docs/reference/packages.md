@@ -2,9 +2,9 @@
 
 Generated from `roles/` and its comments by `scripts/docs.ps1`. Do not edit it.
 The `workstation` role extends `minimal`. A machine can withdraw each entry.
-The last column names the package of [nacre](https://github.com/abnertu/nacre), or says why only Windows has it.
+The last column names the package of [Forma](https://github.com/abnertu/forma), or says why only Windows has it.
 
-| WinGet id | Role | In nacre |
+| WinGet id | Role | In Forma |
 | --- | --- | --- |
 | `7zip.7zip` | `minimal` | p7zip |
 | `Anthropic.Claude` | `workstation` | claude-desktop |

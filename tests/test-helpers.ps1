@@ -58,50 +58,50 @@ function New-TestRoot {
     }
 
     # Fake native commands log their arguments. An exit code comes from
-    # NW_FAKE_<COMMAND>_EXIT. 'winget export' writes NW_FAKE_WINGET_EXPORT, or
-    # an export without packages. 'winget upgrade' prints NW_FAKE_WINGET_UPGRADES.
-    # Each file in the directory NW_FAKE_WINGET_FAIL makes one query fail.
+    # VITRA_FAKE_<COMMAND>_EXIT. 'winget export' writes VITRA_FAKE_WINGET_EXPORT, or
+    # an export without packages. 'winget upgrade' prints VITRA_FAKE_WINGET_UPGRADES.
+    # Each file in the directory VITRA_FAKE_WINGET_FAIL makes one query fail.
     # 'winget configure' copies its document to log.txt.configure, and then
-    # NW_FAKE_WINGET_EXPORT_AFTER replaces the export, and
-    # NW_FAKE_WINGET_INSTALLED_AFTER replaces NW_FAKE_WINGET_INSTALLED, and
-    # 'winget list' fails for the package NW_FAKE_WINGET_BROKEN_AFTER.
+    # VITRA_FAKE_WINGET_EXPORT_AFTER replaces the export, and
+    # VITRA_FAKE_WINGET_INSTALLED_AFTER replaces VITRA_FAKE_WINGET_INSTALLED, and
+    # 'winget list' fails for the package VITRA_FAKE_WINGET_BROKEN_AFTER.
     $winget = @(
         '@echo off'
         'if not "%1"=="--version" goto run'
-        'if defined NW_FAKE_WINGET_VERSION (echo %NW_FAKE_WINGET_VERSION%) else (echo v1.12.0)'
+        'if defined VITRA_FAKE_WINGET_VERSION (echo %VITRA_FAKE_WINGET_VERSION%) else (echo v1.12.0)'
         'exit /b 0'
         ':run'
-        'echo winget %*>>"%NW_FAKE_LOG%"'
+        'echo winget %*>>"%VITRA_FAKE_LOG%"'
         'if "%1"=="configure" goto configure'
-        'if defined NW_FAKE_WINGET_FAIL for %%f in ("%NW_FAKE_WINGET_FAIL%\*") do (del "%%f" & exit /b -1978335231)'
+        'if defined VITRA_FAKE_WINGET_FAIL for %%f in ("%VITRA_FAKE_WINGET_FAIL%\*") do (del "%%f" & exit /b -1978335231)'
         'if not "%1"=="list" goto export'
-        'if defined NW_FAKE_WINGET_INSTALLED_AFTER if exist "%NW_FAKE_LOG%.configure" set "NW_FAKE_WINGET_INSTALLED=%NW_FAKE_WINGET_INSTALLED_AFTER%"'
-        'if defined NW_FAKE_WINGET_BROKEN_AFTER if exist "%NW_FAKE_LOG%.configure" if "%3"=="%NW_FAKE_WINGET_BROKEN_AFTER%" exit /b -1978335231'
-        'echo ;%NW_FAKE_WINGET_INSTALLED%; | findstr /i /c:";%3;" >nul && exit /b 0'
+        'if defined VITRA_FAKE_WINGET_INSTALLED_AFTER if exist "%VITRA_FAKE_LOG%.configure" set "VITRA_FAKE_WINGET_INSTALLED=%VITRA_FAKE_WINGET_INSTALLED_AFTER%"'
+        'if defined VITRA_FAKE_WINGET_BROKEN_AFTER if exist "%VITRA_FAKE_LOG%.configure" if "%3"=="%VITRA_FAKE_WINGET_BROKEN_AFTER%" exit /b -1978335231'
+        'echo ;%VITRA_FAKE_WINGET_INSTALLED%; | findstr /i /c:";%3;" >nul && exit /b 0'
         'exit /b -1978335212'
         ':export'
         'if not "%1"=="export" goto upgrade'
-        'set "NW_EXPORT=%NW_FAKE_WINGET_EXPORT%"'
-        'echo %* | findstr /c:"--include-versions" >nul && if defined NW_FAKE_WINGET_EXPORT_VERSIONS set "NW_EXPORT=%NW_FAKE_WINGET_EXPORT_VERSIONS%"'
-        'if defined NW_EXPORT (copy /y "%NW_EXPORT%" "%3" >nul) else (echo {"Sources":[]}>"%3")'
+        'set "VITRA_EXPORT=%VITRA_FAKE_WINGET_EXPORT%"'
+        'echo %* | findstr /c:"--include-versions" >nul && if defined VITRA_FAKE_WINGET_EXPORT_VERSIONS set "VITRA_EXPORT=%VITRA_FAKE_WINGET_EXPORT_VERSIONS%"'
+        'if defined VITRA_EXPORT (copy /y "%VITRA_EXPORT%" "%3" >nul) else (echo {"Sources":[]}>"%3")'
         'exit /b 0'
         ':upgrade'
-        'if defined NW_FAKE_WINGET_UPGRADES (type "%NW_FAKE_WINGET_UPGRADES%") else (echo No installed package found matching input criteria.)'
+        'if defined VITRA_FAKE_WINGET_UPGRADES (type "%VITRA_FAKE_WINGET_UPGRADES%") else (echo No installed package found matching input criteria.)'
         'exit /b 0'
         ':configure'
-        'copy /y "%~3" "%NW_FAKE_LOG%.configure" >nul'
-        'if defined NW_FAKE_WINGET_EXPORT_AFTER copy /y "%NW_FAKE_WINGET_EXPORT_AFTER%" "%NW_FAKE_WINGET_EXPORT%" >nul'
-        'if defined NW_FAKE_WINGET_EXIT exit /b %NW_FAKE_WINGET_EXIT%'
+        'copy /y "%~3" "%VITRA_FAKE_LOG%.configure" >nul'
+        'if defined VITRA_FAKE_WINGET_EXPORT_AFTER copy /y "%VITRA_FAKE_WINGET_EXPORT_AFTER%" "%VITRA_FAKE_WINGET_EXPORT%" >nul'
+        'if defined VITRA_FAKE_WINGET_EXIT exit /b %VITRA_FAKE_WINGET_EXIT%'
         'exit /b 0'
     )
 
     # chezmoi waits while the file 'hold' of the test root exists.
     $chezmoi = @(
         '@echo off'
-        'echo chezmoi %*>>"%NW_FAKE_LOG%"'
+        'echo chezmoi %*>>"%VITRA_FAKE_LOG%"'
         ':wait'
         'if exist "%~dp0..\hold" (ping -n 2 127.0.0.1 >nul & goto wait)'
-        'if defined NW_FAKE_CHEZMOI_EXIT exit /b %NW_FAKE_CHEZMOI_EXIT%'
+        'if defined VITRA_FAKE_CHEZMOI_EXIT exit /b %VITRA_FAKE_CHEZMOI_EXIT%'
         'exit /b 0'
     )
 
@@ -128,7 +128,7 @@ function New-TestMachine {
         Set-TestFile (Join-Path (Join-Path $root 'machine\files') $relative) $HomeFiles[$relative]
     }
 
-    if ($Lock) { Set-TestFile (Join-Path $root 'machine\nacre-windows.lock.json') $Lock }
+    if ($Lock) { Set-TestFile (Join-Path $root 'machine\vitra.lock.json') $Lock }
     return $root
 }
 
@@ -138,10 +138,10 @@ function Invoke-TestScript {
     param([string]$Root, [string]$Script, [string[]]$Arguments = @(), [hashtable]$Environment = @{}, [string[]]$InputText, [switch]$Interactive)
 
     $variables = @{
-        NACRE_WINDOWS_STATE = (Join-Path $Root 'state')
-        NACRE_WINDOWS_HOME  = (Join-Path $Root 'home')
-        NW_FAKE_LOG         = (Join-Path $Root 'log.txt')
-        Path                = (Join-Path $Root 'bin') + ';' + $env:Path
+        VITRA_STATE    = (Join-Path $Root 'state')
+        VITRA_HOME     = (Join-Path $Root 'home')
+        VITRA_FAKE_LOG = (Join-Path $Root 'log.txt')
+        Path           = (Join-Path $Root 'bin') + ';' + $env:Path
     }
 
     foreach ($key in $Environment.Keys) { $variables[$key] = $Environment[$key] }
@@ -181,30 +181,30 @@ function Invoke-TestScript {
     }
 }
 
-function Invoke-Nw {
+function Invoke-Vitra {
     param([string]$Root, [string[]]$Arguments, [hashtable]$Environment = @{})
-    $script = Join-Path $script:CoreRoot 'nacre-windows.ps1'
+    $script = Join-Path $script:CoreRoot 'vitra-core.ps1'
     return (Invoke-TestScript -Root $Root -Script $script -Arguments ($Arguments + @('-Machine', (Join-Path $Root 'machine'))) -Environment $Environment)
 }
 
 # Start a command in the background, with its output in <Root>\<Name>.txt.
-function Start-Nw {
+function Start-Vitra {
     param([string]$Root, [string]$Name, [string[]]$Arguments, [hashtable]$Environment = @{})
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = "$env:SystemRoot\System32\cmd.exe"
-    $start.Arguments = '/d /s /c ""{0}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{1}" {2} -Machine "{3}" > "{4}" 2>&1"' -f $script:Shell, (Join-Path $script:CoreRoot 'nacre-windows.ps1'), ($Arguments -join ' '), (Join-Path $Root 'machine'), (Join-Path $Root "$Name.txt")
+    $start.Arguments = '/d /s /c ""{0}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{1}" {2} -Machine "{3}" > "{4}" 2>&1"' -f $script:Shell, (Join-Path $script:CoreRoot 'vitra-core.ps1'), ($Arguments -join ' '), (Join-Path $Root 'machine'), (Join-Path $Root "$Name.txt")
     $start.UseShellExecute = $false
-    $start.EnvironmentVariables['NACRE_WINDOWS_STATE'] = Join-Path $Root 'state'
-    $start.EnvironmentVariables['NACRE_WINDOWS_HOME'] = Join-Path $Root 'home'
-    $start.EnvironmentVariables['NW_FAKE_LOG'] = Join-Path $Root 'log.txt'
+    $start.EnvironmentVariables['VITRA_STATE'] = Join-Path $Root 'state'
+    $start.EnvironmentVariables['VITRA_HOME'] = Join-Path $Root 'home'
+    $start.EnvironmentVariables['VITRA_FAKE_LOG'] = Join-Path $Root 'log.txt'
     $start.EnvironmentVariables['Path'] = (Join-Path $Root 'bin') + ';' + $env:Path
     foreach ($key in $Environment.Keys) { $start.EnvironmentVariables[$key] = $Environment[$key] }
 
     return [Diagnostics.Process]::Start($start)
 }
 
-# End the runs of Start-Nw. A run that does not end is a failure, not a hang.
-function Wait-Nw {
+# End the runs of Start-Vitra. A run that does not end is a failure, not a hang.
+function Wait-Vitra {
     param([Diagnostics.Process[]]$Runs)
     $late = @($Runs | Where-Object { -not $_.WaitForExit(120000) })
     foreach ($run in $late) { & "$env:SystemRoot\System32\taskkill.exe" /t /f /pid $run.Id | Out-Null }
@@ -217,7 +217,7 @@ function Wait-TestText {
 
     for ($try = 0; $try -lt 240; $try++) {
         $text = ''
-        if (Test-Path -LiteralPath $Path) { try { $text = Read-NwTestShared $Path } catch [IO.IOException] { $text = '' } }
+        if (Test-Path -LiteralPath $Path) { try { $text = Read-VitraTestShared $Path } catch [IO.IOException] { $text = '' } }
         if ($text -match $Pattern) { return }
         Start-Sleep -Milliseconds 250
     }
@@ -225,7 +225,7 @@ function Wait-TestText {
     throw "'$Path' has no /$Pattern/ after 60 s. It has:`n$text"
 }
 
-function Read-NwTestShared {
+function Read-VitraTestShared {
     param([string]$Path)
     $reader = New-Object IO.StreamReader([IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite'))
     try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
@@ -245,7 +245,7 @@ function Assert-Failure {
 # Build and return the artifact directory.
 function Invoke-TestBuild {
     param([string]$Root)
-    $result = Invoke-Nw -Root $Root -Arguments @('build')
+    $result = Invoke-Vitra -Root $Root -Arguments @('build')
     Assert-Success $result
     $path = @($result.Output -split "`r?`n" | Where-Object { $_.Trim() })[-1].Trim()
     Assert-True (Test-Path -LiteralPath (Join-Path $path 'receipt.json')) "No artifact at '$path'."
@@ -373,7 +373,7 @@ function Start-TestWeb {
         Listener    = $listener
         Runner      = $runner
         Handle      = $handle
-        Environment = @{ NACRE_WINDOWS_GITHUB_API = $url; NACRE_WINDOWS_GITHUB_ARCHIVE = $url }
+        Environment = @{ VITRA_GITHUB_API = $url; VITRA_GITHUB_ARCHIVE = $url }
     }
 }
 
@@ -388,7 +388,7 @@ function Stop-TestWeb {
 function New-TestCoreArchive {
     param([string]$Extra = '')
     $root = Join-Path $script:TempRoot ('core-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    $top = Join-Path $root 'nacre-windows-fixture'
+    $top = Join-Path $root 'vitra-fixture'
     New-Item -ItemType Directory -Force -Path $top | Out-Null
 
     foreach ($item in Get-ChildItem -LiteralPath $script:CoreRoot -Force) {
@@ -398,7 +398,7 @@ function New-TestCoreArchive {
 
     if ($Extra) { Set-TestFile (Join-Path $top 'extra.txt') $Extra }
     $archive = Join-Path $root 'core.tar.gz'
-    & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -czf $archive -C $root 'nacre-windows-fixture'
+    & (Join-Path ([Environment]::SystemDirectory) 'tar.exe') -czf $archive -C $root 'vitra-fixture'
     if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE." }
 
     return @{
@@ -413,7 +413,7 @@ function New-TestInstalledExport {
     param([string]$Root, [string[]]$Without = @(), [hashtable]$Versions = @{})
     . (Join-Path $script:CoreRoot 'lib\common.ps1')
     . (Join-Path $script:CoreRoot 'lib\configuration.ps1')
-    $config = Resolve-NwConfiguration -CoreRoot $script:CoreRoot -MachineRoot (Join-Path $Root 'machine')
+    $config = Resolve-VitraConfiguration -CoreRoot $script:CoreRoot -MachineRoot (Join-Path $Root 'machine')
     $sources = @{}
 
     foreach ($id in $config['Packages'].Keys) {

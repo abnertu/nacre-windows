@@ -39,7 +39,7 @@ $ErrorActionPreference = 'Stop'
 
 $demo = $PSScriptRoot
 $core = (Resolve-Path -LiteralPath (Join-Path $demo '..\..\..')).Path
-$entry = 'Type `Set-Location $env:NW_DEMO_MACHINE; . $env:NW_DEMO_SESSION`'
+$entry = 'Type `Set-Location $env:VITRA_DEMO_MACHINE; . $env:VITRA_DEMO_SESSION`'
 $packages = [ordered]@{ 'Casey.Just' = 'just'; 'sharkdp.fd' = 'fd'; 'twpayne.chezmoi' = 'chezmoi' }
 $homeFiles = @('.config\git\config', '.config\powershell\profile.ps1')
 $budget = @{ Width = 1200; Height = 600; Seconds = 40; Bytes = 2000000 }
@@ -53,7 +53,7 @@ $story = @(
         Tape  = 'scene-1.tape'
         Beats = @(
             @{
-                Command = '.\nacre.ps1 plan'
+                Command = '.\vitra.ps1 plan'
                 Shows   = $missing + @('Switch sets User XDG_CONFIG_HOME to', 'chezmoi is not installed yet', 'Plan changes nothing.')
                 Lacks   = @()
             }
@@ -63,7 +63,7 @@ $story = @(
         Tape  = 'scene-2.tape'
         Beats = @(
             @{
-                Command = '.\nacre.ps1 switch -Yes'
+                Command = '.\vitra.ps1 switch -Yes'
                 Shows   = @('Set User XDG_CONFIG_HOME to', '3 of 3 packages need a change:', '3/3 install twpayne.chezmoi', 'Switched to ')
                 Lacks   = @()
             }
@@ -73,13 +73,13 @@ $story = @(
         Tape  = 'scene-3.tape'
         Beats = @(
             @{
-                Command = '.\nacre.ps1 plan'
+                Command = '.\vitra.ps1 plan'
                 Shows   = @('Packages: each declared package is installed.', 'Plan changes nothing.')
                 Lacks   = @('+ package', 'XDG_CONFIG_HOME', 'chezmoi is not installed yet')
             }
             @{
                 Command = 'Get-Content ~\.config\git\config -Head 2'
-                Shows   = @('# nacre-windows Git baseline.')
+                Shows   = @('# Vitra Git baseline.')
                 Lacks   = @()
             }
         )
@@ -180,7 +180,7 @@ function Get-TranscriptOutput {
         }
     }
 
-    return @($outputs | Where-Object { $_.Command -ne 'Stop-NwDemoSession' })
+    return @($outputs | Where-Object { $_.Command -ne 'Stop-VitraDemoSession' })
 }
 
 # Tape gate, before any change to the host.
@@ -200,7 +200,7 @@ foreach ($scene in $story) {
     }
 }
 
-$work = Join-Path ([IO.Path]::GetTempPath()) ('nw-demo-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path ([IO.Path]::GetTempPath()) ('vitra-demo-' + [guid]::NewGuid().ToString('N'))
 $machine = Join-Path $work 'machine'
 New-Item -ItemType Directory -Force -Path $machine, $Out | Out-Null
 $Out = (Resolve-Path -LiteralPath $Out).Path
@@ -240,11 +240,11 @@ try {
 
     try {
         # Without a console, upgrade self pins the core and stops after the plan.
-        & pwsh -NoProfile -NonInteractive -File .\nacre.ps1 upgrade self -Rev $Rev *>&1 | Tee-Object -FilePath (Join-Path $Out 'setup.log')
+        & pwsh -NoProfile -NonInteractive -File .\vitra.ps1 upgrade self -Rev $Rev *>&1 | Tee-Object -FilePath (Join-Path $Out 'setup.log')
         if ($LASTEXITCODE -ne 0) { throw "upgrade self failed with exit code $LASTEXITCODE." }
         Invoke-Git $machine @('add', '-A')
         Invoke-Git $machine @('commit', '-q', '-m', 'build: pin the core')
-        $built = @(& pwsh -NoProfile -NonInteractive -File .\nacre.ps1 build | Where-Object { $_ })
+        $built = @(& pwsh -NoProfile -NonInteractive -File .\vitra.ps1 build | Where-Object { $_ })
         if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE." }
         if ($built.Count -eq 0) { throw 'build printed no artifact path.' }
         $artifact = $built[-1]
@@ -271,10 +271,10 @@ try {
     $dirty = @(& git -C $machine status --porcelain)
     if ($dirty.Count -gt 0) { throw "The machine repository is not clean: $($dirty -join '; ')" }
 
-    $env:NW_DEMO_SESSION = Join-Path $demo 'session.ps1'
-    $env:NW_DEMO_MACHINE = $machine
-    $env:NW_DEMO_TRANSCRIPT = $transcriptPath
-    $env:NW_DEMO_STATUS = $statusPath
+    $env:VITRA_DEMO_SESSION = Join-Path $demo 'session.ps1'
+    $env:VITRA_DEMO_MACHINE = $machine
+    $env:VITRA_DEMO_TRANSCRIPT = $transcriptPath
+    $env:VITRA_DEMO_STATUS = $statusPath
 
     # VHS resolves each Output line from the current directory, so the outputs
     # stay out of the machine repository.
@@ -326,7 +326,7 @@ try {
         if (-not $present) { $failures += "Host state: the home file $file is absent." }
     }
 
-    $state = Join-Path $env:LOCALAPPDATA 'nacre-windows'
+    $state = Join-Path $env:LOCALAPPDATA 'vitra'
     $current = Test-Path -LiteralPath (Join-Path $state 'current.json')
     $pending = Test-Path -LiteralPath (Join-Path $state 'pending.json')
     $verify += "current.json: $current"

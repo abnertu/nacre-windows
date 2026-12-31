@@ -3,7 +3,7 @@
 Test 'status reports the checkout, the core, the last switch and pending work' {
     $root = New-TestMachine -WithoutRoleModules
     $version = (Read-TestText (Join-Path $script:CoreRoot 'VERSION')).Trim()
-    $before = Invoke-Nw -Root $root -Arguments @('status')
+    $before = Invoke-Vitra -Root $root -Arguments @('status')
     Assert-Success $before
     Assert-Match $before.Output '(?m)^Checkout +\S.*machine \(unknown\)'
     Assert-Match $before.Output "(?m)^Core +$([regex]::Escape($version)) \("
@@ -15,9 +15,9 @@ Test 'status reports the checkout, the core, the last switch and pending work' {
     & git -C $machine add --all
     & git -C $machine -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=NUL commit --quiet -m 'chore: declare'
     $revision = [string](& git -C $machine rev-parse --short=12 HEAD)
-    Assert-Success (Invoke-Nw -Root $root -Arguments @('switch', '-Yes'))
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
     Set-TestFile (Join-Path $root 'state\pending.json') '{ "Id": "x", "Started": "2026-01-02T03:04:05.0000000Z" }'
-    $after = Invoke-Nw -Root $root -Arguments @('status')
+    $after = Invoke-Vitra -Root $root -Arguments @('status')
     Assert-Match $after.Output "(?m)^Checkout +\S.*machine \($revision\)"
     Assert-Match $after.Output "(?m)^Last switch +\d{4}-\d\d-\d\d \d\d:\d\d from $revision, generation 1"
     Assert-Match $after.Output '(?m)^Pending +a switch that started at 2026-01-0'
@@ -25,7 +25,7 @@ Test 'status reports the checkout, the core, the last switch and pending work' {
 
 Test 'status works without Git on PATH' {
     $root = New-TestMachine -WithoutRoleModules
-    $result = Invoke-Nw -Root $root -Arguments @('status') -Environment @{ Path = [Environment]::SystemDirectory }
+    $result = Invoke-Vitra -Root $root -Arguments @('status') -Environment @{ Path = [Environment]::SystemDirectory }
     Assert-Success $result
     Assert-Match $result.Output '(?m)^Core +\S+ \(unknown\)'
 }
@@ -38,9 +38,9 @@ Test 'packages lists the owner, the state and the version of each package' {
     $document.Sources[0].Packages += [pscustomobject]@{ PackageIdentifier = 'Other.App'; Version = '7.1' }
     [IO.File]::WriteAllText($export, (ConvertTo-Json -InputObject $document -Depth 6))
     # Export leaves out some installed packages, and gives them no version.
-    $environment = @{ NW_FAKE_WINGET_INSTALLED = 'Fixture.Odd'; NW_FAKE_WINGET_EXPORT = $export; NW_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Git.Git')) }
+    $environment = @{ VITRA_FAKE_WINGET_INSTALLED = 'Fixture.Odd'; VITRA_FAKE_WINGET_EXPORT = $export; VITRA_FAKE_WINGET_UPGRADES = (New-TestUpgradeTable -Root $root -Ids @('Git.Git')) }
 
-    $result = Invoke-Nw -Root $root -Arguments @('packages', '-Json') -Environment $environment
+    $result = Invoke-Vitra -Root $root -Arguments @('packages', '-Json') -Environment $environment
     Assert-Success $result
     $json = ConvertFrom-Json $result.Output
     $rows = @{}
@@ -58,7 +58,7 @@ Test 'packages lists the owner, the state and the version of each package' {
 
     foreach ($id in $expected.Keys) { Assert-True ($rows[$id] -ceq $expected[$id]) "$id has the row '$($rows[$id])', not '$($expected[$id])'." }
     Assert-True (@($json.Unmanaged).Count -eq 1 -and $json.Unmanaged[0].Id -eq 'Other.App') 'Unmanaged does not hold Other.App alone.'
-    $table = Invoke-Nw -Root $root -Arguments @('packages') -Environment $environment
+    $table = Invoke-Vitra -Root $root -Arguments @('packages') -Environment $environment
     Assert-Match $table.Output '(?m)^Other\.App +- +unmanaged +7\.1'
     Assert-Match $table.Output '(?m)^Git\.Git +minimal +outdated +1\.0'
 }
@@ -66,5 +66,5 @@ Test 'packages lists the owner, the state and the version of each package' {
 Test 'packages fails when WinGet does not answer' {
     $root = New-TestMachine -WithoutRoleModules
     foreach ($name in '1', '2') { Set-TestFile (Join-Path $root "fail\$name") 'x' }
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('packages') -Environment @{ NW_FAKE_WINGET_FAIL = (Join-Path $root 'fail') }) 'Cannot read the packages'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('packages') -Environment @{ VITRA_FAKE_WINGET_FAIL = (Join-Path $root 'fail') }) 'Cannot read the packages'
 }

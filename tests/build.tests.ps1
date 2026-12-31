@@ -14,7 +14,7 @@ Test 'equal inputs give one artifact and a changed input gives another' {
 Test 'a machine file takes over a core file only after the core file is withdrawn' {
     $files = @{ '.config/git/config' = "[user]`n    name = test`n" }
     $root = New-TestMachine -HomeFiles $files
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "'\.config/git/config' has two owners"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "'\.config/git/config' has two owners"
 
     $root = New-TestMachine -HomeFiles $files -Settings "    Files = @{ '.config/git/config' = `$false }"
     $artifact = Invoke-TestBuild $root
@@ -23,7 +23,7 @@ Test 'a machine file takes over a core file only after the core file is withdraw
 
 Test 'withdrawing a file that the core does not have fails' {
     $root = New-TestMachine -Settings "    Files = @{ '.config/none' = `$false }"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "names no core file"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "names no core file"
 }
 
 Test 'target names that look like chezmoi attributes stay literal' {
@@ -53,22 +53,22 @@ Test 'target names that look like chezmoi attributes stay literal' {
 
 Test 'chezmoi special files and the old home directory are rejected' {
     $root = New-TestMachine -HomeFiles @{ '.chezmoiignore' = "x`n" }
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) 'chezmoi special files'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'chezmoi special files'
 
     $root = New-TestMachine
     Set-TestFile (Join-Path $root 'machine\home\dot_vimrc') "x`n"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "old home file directory.*'files'"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "old home file directory.*'files'"
 }
 
 Test 'a home file inside a source directory is rejected' {
     $root = New-TestMachine -HomeFiles @{ '.config/nvim/init.lua' = "-- x`n" }
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "inside '\.config/nvim', which a source owns"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "inside '\.config/nvim', which a source owns"
 }
 
 Test 'a replaced source repo needs a machine pin, which the artifact then uses' {
     $settings = "    Sources = @{ Neovim = @{ Repo = 'someone/nvim' } }"
     $root = New-TestMachine -Settings $settings
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Source 'Neovim' \(someone/nvim\) has no pin"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "Source 'Neovim' \(someone/nvim\) has no pin"
 
     $rev = 'a' * 40
     $sha = 'b' * 64
@@ -101,7 +101,7 @@ Test 'a pinned version and a hold are kept, and only other packages use the late
 Test 'a tool becomes one executable from the pinned release asset' {
     $settings = "    Tools = @{ Fixture = @{ Enable = `$true; Repo = 'someone/tool'; Asset = 'tool.zip'; Executable = 'tool.exe' } }"
     $root = New-TestMachine -Settings $settings
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Tool 'Fixture' \(someone/tool, tool\.zip\) has no pin"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "Tool 'Fixture' \(someone/tool, tool\.zip\) has no pin"
 
     $sha = 'b' * 64
     $pin = "`"Repo`": `"someone/tool`", `"Tag`": `"v1.2`", `"Asset`": `"tool.zip`", `"Sha256`": `"$sha`""
@@ -112,15 +112,15 @@ Test 'a tool becomes one executable from the pinned release asset' {
     Assert-Match $external $expected
 
     $root = New-TestMachine -Settings $settings -Lock $lock -HomeFiles @{ '.local/bin/tool.exe' = 'x' }
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "'\.local/bin/tool\.exe' has two owners"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "'\.local/bin/tool\.exe' has two owners"
 
     $root = New-TestMachine -Settings $settings -Lock $lock.Replace('v1.2', '../v1.2')
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "invalid tool pin for 'Fixture'"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "invalid tool pin for 'Fixture'"
 }
 
 Test 'a Herdr plugin needs the Herdr package' {
     $root = New-TestMachine -Settings "    Packages = @{ 'Herdr.Herdr' = `$false }"
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) "Sources\.HerdrCompose is a Herdr plugin, so it needs the package 'Herdr\.Herdr'"
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "Sources\.HerdrCompose is a Herdr plugin, so it needs the package 'Herdr\.Herdr'"
     $root = New-TestMachine -Settings "    Packages = @{ 'Herdr.Herdr' = `$false }`n    Sources = @{ HerdrCompose = `$false }"
     Invoke-TestBuild $root | Out-Null
 }
@@ -172,7 +172,7 @@ Test 'build rejects a missing pin, an unaccepted license and inconsistent depend
     $core = New-TestModulePin -Dependencies '"bar": ["[2.0]"]'
 
     $cases = @(
-        @{ Modules = 'Foo = $true'; Pins = ''; Pattern = "Module 'Foo' has no pin\. Run: nacre-windows lock Foo" }
+        @{ Modules = 'Foo = $true'; Pins = ''; Pattern = "Module 'Foo' has no pin\. Run: vitra lock Foo" }
         @{ Modules = 'Foo = $true'; Pins = "`"Foo`": $license"; Pattern = 'Modules\.Foo\.AcceptLicense' }
         @{ Modules = 'Foo = $true'; Pins = "`"Foo`": $any"; Pattern = "'Bar', which is not a declared module" }
         @{ Modules = 'Foo = $true; Bar = $false'; Pins = "`"Foo`": $any"; Pattern = "'Bar', which is disabled" }
@@ -183,11 +183,11 @@ Test 'build rejects a missing pin, an unaccepted license and inconsistent depend
 
     foreach ($case in $cases) {
         $root = New-TestMachine -Settings "    Modules = @{ $($case.Modules) }" -Lock "{ `"Modules`": { $($case.Pins) } }"
-        Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) $case.Pattern
+        Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) $case.Pattern
     }
 
     $root = New-TestMachine -Lock '{ "Modules": [] }'
-    Assert-Failure (Invoke-Nw -Root $root -Arguments @('build')) 'invalid lock'
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'invalid lock'
 }
 
 Test 'build keys a module pin by its canonical Id for any spelling of the setting' {
@@ -197,13 +197,13 @@ Test 'build keys a module pin by its canonical Id for any spelling of the settin
 
     foreach ($spelling in @('psreadline', 'PSReadLine')) {
         $root = New-TestMachine -Settings "    Modules = @{ $spelling = `$true }"
-        $saved = $env:NACRE_WINDOWS_STATE
-        $env:NACRE_WINDOWS_STATE = Join-Path $root 'state'
+        $saved = $env:VITRA_STATE
+        $env:VITRA_STATE = Join-Path $root 'state'
 
         try {
-            $build = Invoke-NwBuild -CoreRoot $script:CoreRoot -MachineRoot (Join-Path $root 'machine')
+            $build = Invoke-VitraBuild -CoreRoot $script:CoreRoot -MachineRoot (Join-Path $root 'machine')
         } finally {
-            $env:NACRE_WINDOWS_STATE = $saved
+            $env:VITRA_STATE = $saved
         }
 
         $keys = @($build.Modules.Keys)

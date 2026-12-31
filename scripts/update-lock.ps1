@@ -23,9 +23,9 @@ $coreRoot = Split-Path -Parent $PSScriptRoot
 
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
-$defaults = (Read-NwLayer -Path (Join-Path $coreRoot 'defaults.psd1')).Layer
+$defaults = (Read-VitraLayer -Path (Join-Path $coreRoot 'defaults.psd1')).Layer
 # Roles enable the defaults; pin each declared one.
 foreach ($source in $defaults['Sources'].Values) { $source['Enable'] = $true }
 foreach ($tool in $defaults['Tools'].Values) { $tool['Enable'] = $true }
 foreach ($module in $defaults['Modules'].Values) { $module['Enable'] = $true }
-Lock-NwPins -Config $defaults -LockPath (Join-Path $coreRoot 'sources.lock.json') -Names $Names -Rev $Rev -Version $Version
+Lock-VitraPins -Config $defaults -LockPath (Join-Path $coreRoot 'sources.lock.json') -Names $Names -Rev $Rev -Version $Version

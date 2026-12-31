@@ -30,7 +30,7 @@
 - The test must fail when that behavior breaks. Weigh this before you add each test. A test that cannot fail hides the break that it claims to guard.
 - Run throwaway tests freely to check your work.
 - Keep throwaway tests out of the repo unless they meet the bar above.
-- Never touch the live home, registry, PATH, packages or `%LOCALAPPDATA%\nacre-windows` in a test. Use temporary roots and fake native commands.
+- Never touch the live home, registry, PATH, packages or `%LOCALAPPDATA%\vitra` in a test. Use temporary roots and fake native commands.
 
 ## Validation
 
@@ -108,7 +108,7 @@
      3. Use the natural word order of the target language.
 - Keep facts about a setting, a package or a command in its comment or help text. `scripts/docs.ps1` writes `docs/reference/` from them.
 - Run `scripts/docs.ps1` after you change `defaults.psd1`, `roles/`, the schema or the help block.
-- Leave out of the guides all that a reference or `nacre help` says.
+- Leave out of the guides all that a reference or `vitra help` says.
 - Read [CONTEXT.md](CONTEXT.md) before you change composition, ownership or the deployment flow.
 
 ## Secrets
@@ -121,31 +121,31 @@
 
 - Support Windows PowerShell 5.1 and PowerShell 7. A new Windows host has only 5.1.
 - Name files in lowercase kebab-case, such as `run-tests.ps1`. Keep home files under `files/home/` at their target names, and keep reserved tool filenames.
-- The `nacre` profile function and `install.ps1` read the checkout from `NACRE_DIR`. Tests set `NACRE_DIR` or `NACRE_WINDOWS_HOME`, so that they never read the live `~/.config/nacre`.
+- The `vitra` profile function and `install.ps1` read the checkout from `VITRA_DIR`. Tests set `VITRA_DIR` or `VITRA_HOME`, so that they never read the live `~/.config/vitra`.
 - Format PowerShell, Markdown and YAML files with `scripts/format.ps1`. It needs PSScriptAnalyzer 1.25.0.
 - Edit formatter rules in `PSScriptAnalyzerSettings.psd1`, `.rumdl.toml` and `.yamlfmt.yml`. Edit blank-line rules in `scripts/format.ps1`.
 - Pin the programs of the format and lint scripts in `scripts/tools.psd1`.
 - Keep each `.ps1` and `.psd1` file ASCII with LF line endings. Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page.
-- Hash JSON from `ConvertTo-NwJson` only. `ConvertTo-Json` output differs between 5.1 and 7, so artifact identifiers would differ.
+- Hash JSON from `ConvertTo-VitraJson` only. `ConvertTo-Json` output differs between 5.1 and 7, so artifact identifiers would differ.
 - Keep the build static. Read host state only in `switch`, `rollback`, `plan`, `status`, `packages`, `checkhealth`, `changes`, `generations` and `uninstall`.
 - Key each collection by identifier, so that a later layer can withdraw an entry.
 - Never capture or redirect the output of `winget configure` or of a function that runs it. WinGet then drops its progress, its colors and the console encoding.
-- Change `templates/machine/nacre.ps1` only for a functional reason. Each change makes `install.ps1` warn on every machine until its owner copies the file.
+- Change `templates/machine/vitra.ps1` only for a functional reason. Each change makes `install.ps1` warn on every machine until its owner copies the file.
 - Keep each core command compatible with the wrappers of earlier releases. The core cannot update the wrapper of a machine.
 
 ## Ownership and deployment
 
-- Follow the packages of nacre in `roles/`. Add another package only as a substitute for a program without a Windows version.
+- Follow the packages of Forma in `roles/`. Add another package only as a substitute for a program without a Windows version.
 - WinGet DSC owns packages. chezmoi owns home files and source directories.
-- nacre-windows owns `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, the Development junctions and its state in `%LOCALAPPDATA%\nacre-windows`.
-- nacre-windows owns the module versions it installs and their staging directories.
+- Vitra owns `XDG_CONFIG_HOME`, the User PATH entry `~/.local/bin`, the Development junctions and its state in `%LOCALAPPDATA%\vitra`.
+- Vitra owns the module versions it installs and their staging directories.
 - Leave all other PATH entries to package installers. No installer owns `~/.local/bin`. Leave `$PROFILE` lines, Git identity and credentials to the operator.
 - Give each target one owner. Reject declared ownership conflicts in build. Check host-resolved module paths for ownership conflicts in preflight.
 - Never apply a source archive through a link. The archive owns its directory exactly, so it would delete the worktree.
 - Record intent in `pending.json` before a mutation. Clear it only after success.
-- Change the state directory only under `Invoke-NwLocked` with the kind `state`, and write its records with `Write-NwRecord`. Otherwise a second run or a crash can damage them.
+- Change the state directory only under `Invoke-VitraLocked` with the kind `state`, and write its records with `Write-VitraRecord`. Otherwise a second run or a crash can damage them.
 - Never run `docs/assets/demo/record.ps1` on a workstation. It installs packages and writes home files. Use `record-in-sandbox.ps1`.
-- Make a disabled declaration withdraw management only. Keep installed packages and module versions. Delete only staging directories owned by nacre-windows.
+- Make a disabled declaration withdraw management only. Keep installed packages and module versions. Delete only staging directories owned by Vitra.
 - Never capture host state into a machine repository automatically.
 - Limit execution policy changes to `CurrentUser` for an installed edition with managed modules and an effective local `Restricted` policy.
 - Get the user's go-ahead before you deploy, install packages or change the live environment.

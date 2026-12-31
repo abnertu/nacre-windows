@@ -3,10 +3,10 @@
 # an identifier let a layer disable a default with Enable = $false.
 Set-StrictMode -Version Latest
 
-$script:NwSchemaVersion = 1
+$script:VitraSchemaVersion = 1
 
 # Leaf types: 'bool', 'int', 'string'. A map with '*' takes any key.
-$script:NwSchema = @{
+$script:VitraSchema = @{
     SchemaVersion = 'int'
     Role          = 'string'
     ConfigHome    = 'string'
@@ -22,11 +22,11 @@ $script:NwSchema = @{
     Checkhealth   = @{ Commands = @{ '*' = 'bool' } }
 }
 
-$script:NwPackageSources = @('winget', 'msstore')
-$script:NwRepoPattern = '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
-$script:NwAssetPattern = '^[A-Za-z0-9][A-Za-z0-9._+-]*$'
+$script:VitraPackageSources = @('winget', 'msstore')
+$script:VitraRepoPattern = '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+$script:VitraAssetPattern = '^[A-Za-z0-9][A-Za-z0-9._+-]*$'
 
-function Import-NwDataFile {
+function Import-VitraDataFile {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing file '$Path'." }
 
@@ -38,7 +38,7 @@ function Import-NwDataFile {
     }
 }
 
-function Test-NwLeaf {
+function Test-VitraLeaf {
     param($Value, [string]$Type)
 
     switch ($Type) {
@@ -50,11 +50,11 @@ function Test-NwLeaf {
     throw "Unknown schema type '$Type'."
 }
 
-function Test-NwShape {
+function Test-VitraShape {
     param($Value, $Schema, [string]$Path, [System.Collections.Generic.List[string]]$Errors)
 
     if ($Schema -is [string]) {
-        if (-not (Test-NwLeaf $Value $Schema)) {
+        if (-not (Test-VitraLeaf $Value $Schema)) {
             $Errors.Add("$Path must be a $Schema.")
         }
 
@@ -71,9 +71,9 @@ function Test-NwShape {
 
         if ($Schema.ContainsKey('*')) {
             if (-not ([string]$key)) { $Errors.Add("$Path has an empty key."); continue }
-            Test-NwShape $Value[$key] $Schema['*'] $child $Errors
+            Test-VitraShape $Value[$key] $Schema['*'] $child $Errors
         } elseif ($Schema.ContainsKey($key)) {
-            Test-NwShape $Value[$key] $Schema[$key] $child $Errors
+            Test-VitraShape $Value[$key] $Schema[$key] $child $Errors
         } else {
             $Errors.Add("$child is not a known setting.")
         }
@@ -81,7 +81,7 @@ function Test-NwShape {
 }
 
 # Expand the shorthand '<id>' = $true / $false into @{ Enable = ... }.
-function ConvertTo-NwNormalLayer {
+function ConvertTo-VitraNormalLayer {
     param([System.Collections.IDictionary]$Layer)
     $result = @{}
     foreach ($key in $Layer.Keys) { $result[$key] = $Layer[$key] }
@@ -103,46 +103,46 @@ function ConvertTo-NwNormalLayer {
     return $result
 }
 
-function Copy-NwValue {
+function Copy-VitraValue {
     param($Value)
 
     if ($Value -is [System.Collections.IDictionary]) {
         $copy = @{}
-        foreach ($key in $Value.Keys) { $copy[$key] = Copy-NwValue $Value[$key] }
+        foreach ($key in $Value.Keys) { $copy[$key] = Copy-VitraValue $Value[$key] }
         return $copy
     }
 
-    if ($Value -is [System.Array]) { return , @($Value | ForEach-Object { Copy-NwValue $_ }) }
+    if ($Value -is [System.Array]) { return , @($Value | ForEach-Object { Copy-VitraValue $_ }) }
     return $Value
 }
 
-function Merge-NwLayer {
+function Merge-VitraLayer {
     param([System.Collections.IDictionary]$Base, [System.Collections.IDictionary]$Overlay)
-    $result = Copy-NwValue $Base
+    $result = Copy-VitraValue $Base
 
     foreach ($key in $Overlay.Keys) {
         if ($result.ContainsKey($key) -and
             $result[$key] -is [System.Collections.IDictionary] -and
             $Overlay[$key] -is [System.Collections.IDictionary]) {
-            $result[$key] = Merge-NwLayer $result[$key] $Overlay[$key]
+            $result[$key] = Merge-VitraLayer $result[$key] $Overlay[$key]
         } else {
-            $result[$key] = Copy-NwValue $Overlay[$key]
+            $result[$key] = Copy-VitraValue $Overlay[$key]
         }
     }
 
     return $result
 }
 
-function Read-NwLayer {
+function Read-VitraLayer {
     param([string]$Path, [string[]]$Exclude = @())
-    $data = Import-NwDataFile $Path
+    $data = Import-VitraDataFile $Path
     $layer = @{}
 
     foreach ($key in $data.Keys) {
         if ($Exclude -notcontains $key) { $layer[$key] = $data[$key] }
     }
 
-    $layer = ConvertTo-NwNormalLayer $layer
+    $layer = ConvertTo-VitraNormalLayer $layer
     $errors = New-Object 'System.Collections.Generic.List[string]'
 
     if ($layer.ContainsKey('Doctor')) {
@@ -150,7 +150,7 @@ function Read-NwLayer {
         $layer.Remove('Doctor')
     }
 
-    Test-NwShape $layer $script:NwSchema 'Settings' $errors
+    Test-VitraShape $layer $script:VitraSchema 'Settings' $errors
 
     if ($errors.Count -gt 0) {
         throw ("Invalid settings in '$Path':`n  " + ($errors -join "`n  "))
@@ -159,7 +159,7 @@ function Read-NwLayer {
     return @{ Data = $data; Layer = $layer }
 }
 
-function Get-NwRoleChain {
+function Get-VitraRoleChain {
     param([string]$CoreRoot, [string]$Role)
     $chain = @()
     $seen = @{}
@@ -176,7 +176,7 @@ function Get-NwRoleChain {
             throw "Unknown role '$name'. Known roles: $($known -join ', ')."
         }
 
-        $read = Read-NwLayer -Path $path -Exclude @('Extends')
+        $read = Read-VitraLayer -Path $path -Exclude @('Extends')
         $chain = @(@{ Name = $name; Path = $path; Layer = $read.Layer }) + $chain
         $name = $null
 
@@ -192,24 +192,24 @@ function Get-NwRoleChain {
 # A module name becomes a directory name under each module root. Windows
 # strips a trailing dot and cannot make a device name, and the
 # machine wrapper reserves the name 'core'.
-function Test-NwModuleName {
+function Test-VitraModuleName {
     param([string]$Name)
     if ($Name -cnotmatch '^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?\z' -or $Name.Contains('..')) { return $false }
     if ($Name.Split('.')[0] -imatch '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$') { return $false }
     return ($Name -ine 'core')
 }
 
-function Add-NwToolErrors {
+function Add-VitraToolErrors {
     param([System.Collections.IDictionary]$Tools, [System.Collections.Generic.List[string]]$Errors)
     $executables = @{}
 
-    foreach ($name in (Get-NwSortedKeys $Tools)) {
+    foreach ($name in (Get-VitraSortedKeys $Tools)) {
         $tool = $Tools[$name]
         if ($name -notmatch '^[A-Za-z][A-Za-z0-9]*$') { $Errors.Add("Tools.$name must be a name of letters and digits.") }
         if (-not $tool.ContainsKey('Enable')) { $Errors.Add("Tools.$name needs Enable.") }
         if (-not $tool['Enable']) { continue }
-        if ([string]$tool['Repo'] -notmatch $script:NwRepoPattern) { $Errors.Add("Tools.$name.Repo must be a GitHub 'owner/name'.") }
-        if ([string]$tool['Asset'] -notmatch $script:NwAssetPattern) { $Errors.Add("Tools.$name.Asset must be the file name of a release asset.") }
+        if ([string]$tool['Repo'] -notmatch $script:VitraRepoPattern) { $Errors.Add("Tools.$name.Repo must be a GitHub 'owner/name'.") }
+        if ([string]$tool['Asset'] -notmatch $script:VitraAssetPattern) { $Errors.Add("Tools.$name.Asset must be the file name of a release asset.") }
         $executable = [string]$tool['Executable']
 
         if ($executable -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\.exe$') {
@@ -222,7 +222,7 @@ function Add-NwToolErrors {
     }
 }
 
-function Assert-NwConfiguration {
+function Assert-VitraConfiguration {
     param([System.Collections.IDictionary]$Config)
     $errors = New-Object 'System.Collections.Generic.List[string]'
     $configHome = [string]$Config['ConfigHome']
@@ -237,8 +237,8 @@ function Assert-NwConfiguration {
         if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { $errors.Add("Packages.$id is not a valid package identifier.") }
         if (-not $package.ContainsKey('Enable')) { $errors.Add("Packages.$id needs Enable.") }
 
-        if ($package.ContainsKey('Source') -and $script:NwPackageSources -notcontains $package['Source']) {
-            $errors.Add("Packages.$id.Source must be one of: $($script:NwPackageSources -join ', ').")
+        if ($package.ContainsKey('Source') -and $script:VitraPackageSources -notcontains $package['Source']) {
+            $errors.Add("Packages.$id.Source must be one of: $($script:VitraPackageSources -join ', ').")
         }
     }
 
@@ -249,7 +249,7 @@ function Assert-NwConfiguration {
         if (-not $source.ContainsKey('Enable')) { $errors.Add("Sources.$name needs Enable.") }
         if (-not $source['Enable']) { continue }
 
-        if (-not $source.ContainsKey('Repo') -or $source['Repo'] -notmatch $script:NwRepoPattern) {
+        if (-not $source.ContainsKey('Repo') -or $source['Repo'] -notmatch $script:VitraRepoPattern) {
             $errors.Add("Sources.$name.Repo must be a GitHub 'owner/name'.")
         }
 
@@ -263,10 +263,10 @@ function Assert-NwConfiguration {
         }
     }
 
-    Add-NwToolErrors -Tools $Config['Tools'] -Errors $errors
+    Add-VitraToolErrors -Tools $Config['Tools'] -Errors $errors
 
     foreach ($name in $Config['Modules'].Keys) {
-        if (-not (Test-NwModuleName ([string]$name))) {
+        if (-not (Test-VitraModuleName ([string]$name))) {
             $errors.Add("Modules.$name is not a valid module name. Device names, such as 'CON', and 'core' are reserved.")
         }
 
@@ -292,18 +292,18 @@ function Assert-NwConfiguration {
     }
 }
 
-function Resolve-NwConfiguration {
+function Resolve-VitraConfiguration {
     param([string]$CoreRoot, [string]$MachineRoot)
-    $defaults = Read-NwLayer -Path (Join-Path $CoreRoot 'defaults.psd1')
+    $defaults = Read-VitraLayer -Path (Join-Path $CoreRoot 'defaults.psd1')
     $machinePath = Join-Path $MachineRoot 'machine.psd1'
-    $machine = Read-NwLayer -Path $machinePath
+    $machine = Read-VitraLayer -Path $machinePath
 
     if (-not $machine.Layer.ContainsKey('SchemaVersion')) {
-        throw "'$machinePath' must declare SchemaVersion = $($script:NwSchemaVersion)."
+        throw "'$machinePath' must declare SchemaVersion = $($script:VitraSchemaVersion)."
     }
 
-    if ($machine.Layer['SchemaVersion'] -ne $script:NwSchemaVersion) {
-        throw "'$machinePath' declares SchemaVersion $($machine.Layer['SchemaVersion']); this core reads $($script:NwSchemaVersion)."
+    if ($machine.Layer['SchemaVersion'] -ne $script:VitraSchemaVersion) {
+        throw "'$machinePath' declares SchemaVersion $($machine.Layer['SchemaVersion']); this core reads $($script:VitraSchemaVersion)."
     }
 
     $role = $defaults.Layer['Role']
@@ -311,12 +311,12 @@ function Resolve-NwConfiguration {
 
     $config = $defaults.Layer
 
-    foreach ($entry in (Get-NwRoleChain -CoreRoot $CoreRoot -Role $role)) {
-        $config = Merge-NwLayer $config $entry.Layer
+    foreach ($entry in (Get-VitraRoleChain -CoreRoot $CoreRoot -Role $role)) {
+        $config = Merge-VitraLayer $config $entry.Layer
     }
 
-    $config = Merge-NwLayer $config $machine.Layer
+    $config = Merge-VitraLayer $config $machine.Layer
     $config['Role'] = $role
-    Assert-NwConfiguration $config
+    Assert-VitraConfiguration $config
     return $config
 }
