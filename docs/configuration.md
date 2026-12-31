@@ -50,7 +50,7 @@ Add this line to `$PROFILE.CurrentUserCurrentHost` of each PowerShell host:
 . (Join-Path $HOME '.config/powershell/profile.ps1')
 ```
 
-That profile defines the `vitra` function.
+That profile defines the `vitra` function. Tab completes its command. The first Tab of a session runs `vitra help` for the names.
 In a checkout, the machine is the directory itself or its `windows/` subdirectory, whichever holds `machine.psd1`.
 
 ## Sources

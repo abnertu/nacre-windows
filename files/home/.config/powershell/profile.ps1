@@ -39,20 +39,41 @@ if (Get-Command lsd -CommandType Application -ErrorAction SilentlyContinue) {
 # VITRA_DIR, else ~/.config/vitra; the machine is the checkout or its
 # windows/ subdirectory, whichever holds machine.psd1.
 function vitra {
+    # A parameter without an attribute keeps this a simple function, so each
+    # other argument and option reaches the wrapper through $args.
+    param([string]$Command)
     $vitraHome = $HOME
     if ($env:VITRA_HOME) { $vitraHome = $env:VITRA_HOME }
     $checkout = $env:VITRA_DIR
     if (-not $checkout) { $checkout = Join-Path (Join-Path $vitraHome '.config') 'vitra' }
     $tried = @($checkout, (Join-Path $checkout 'windows'))
+    $first = @()
+    if ($Command) { $first = @($Command) }
 
     foreach ($root in $tried) {
         if (Test-Path -LiteralPath (Join-Path $root 'machine.psd1')) {
-            & (Join-Path $root 'vitra.ps1') @args
+            & (Join-Path $root 'vitra.ps1') @first @args
             return
         }
     }
 
     Write-Error "No Vitra machine in '$($tried -join "' or '")'. Set VITRA_DIR to the checkout."
+}
+
+# Tab completes the command of vitra. The names come from 'vitra help' of the
+# pinned core, one time for each session, so no second list exists.
+Register-ArgumentCompleter -CommandName vitra -ParameterName Command -ScriptBlock {
+    # PowerShell gives the command, the parameter and then the typed word.
+    $wordToComplete = $args[2]
+
+    if (-not $global:VitraCommandNames) {
+        $ErrorActionPreference = 'Continue'
+        # A command line of the help text starts with two spaces and its name.
+        $names = @((vitra help 2>$null) -split '\r?\n' | ForEach-Object { if ($_ -cmatch '^  ([a-z]+)(  | \[| [a-z]+\b|$)') { $Matches[1] } } | Select-Object -Unique)
+        if ($names.Count -gt 0) { $global:VitraCommandNames = $names }
+    }
+
+    @($global:VitraCommandNames) | Where-Object { $_ -like "$wordToComplete*" } | Sort-Object
 }
 
 # Starship reads ~/.config/starship.toml by default.

@@ -57,3 +57,35 @@ Test 'the vitra function runs the machine wrapper' {
     $checkout = Join-Path $root 'home\.config\vitra'
     Assert-Match $result.Output ("error=No Vitra machine in '" + [regex]::Escape($checkout) + "' or '" + [regex]::Escape((Join-Path $checkout 'windows')) + "'")
 }
+
+Test 'Tab completes the command of vitra with the names of the core help' {
+    $root = New-TestRoot
+    $machine = Join-Path $root 'checkout'
+    New-Item -ItemType Directory -Force -Path $machine | Out-Null
+    Set-TestFile (Join-Path $machine 'machine.psd1') "@{ SchemaVersion = 1 }`n"
+    # The wrapper gives help to the core, as the real one does.
+    $core = Join-Path $script:CoreRoot 'vitra-core.ps1'
+    Set-TestFile (Join-Path $machine 'vitra.ps1') "param([Parameter(Position = 0)][string]`$Command)`n`$calls = Join-Path `$PSScriptRoot 'calls.txt'`n[IO.File]::AppendAllText(`$calls, `"`$Command;`")`n& '$core' `$Command`n"
+    $driver = Join-Path $root 'driver.ps1'
+    $profilePath = Join-Path $script:CoreRoot 'files\home\.config\powershell\profile.ps1'
+
+    $lines = @(
+        ". '$profilePath'"
+        'foreach ($line in ''vitra '', ''vitra ch'', ''vitra zz'') { Write-Output ("[$line]=" + ((TabExpansion2 -inputScript $line -cursorColumn $line.Length).CompletionMatches.CompletionText -join '','')) }'
+    )
+
+    Set-TestFile $driver ($lines -join "`n")
+    $result = Invoke-TestScript -Root $root -Script $driver -Environment @{ VITRA_DIR = $machine }
+    $all = @(([regex]::Match($result.Output, '\[vitra \]=(\S*)').Groups[1].Value) -split ',')
+    # Each name is a command that the core accepts, and help text is no name.
+    Assert-True ($all.Count -ge 10 -and $all -contains 'plan' -and $all -contains 'generations') "The names are '$all'. Output:`n$($result.Output)"
+
+    foreach ($name in $all) {
+        $answer = Invoke-TestScript -Root $root -Script $core -Arguments @($name, '-Machine', (Join-Path $root 'absent'))
+        Assert-NoMatch $answer.Output 'Unknown command' "for the completed name '$name'"
+    }
+
+    Assert-Match $result.Output '(?m)^\[vitra ch\]=changes,checkhealth\r?$'
+    Assert-Match $result.Output '(?m)^\[vitra zz\]=\r?$'
+    Assert-True ((Read-TestText (Join-Path $machine 'calls.txt')) -ceq 'help;') 'The completer asked the wrapper more than one time.'
+}
