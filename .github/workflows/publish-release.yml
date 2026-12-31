@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  # To read the result of Validate.
+  actions: read
 
 jobs:
   publish_release:
@@ -36,6 +38,18 @@ jobs:
           }
           [[ $GITHUB_REF_NAME == "$(cat VERSION)" ]] || {
             echo "::error title=release::tag $GITHUB_REF_NAME does not match VERSION $(cat VERSION)"
+            exit 1
+          }
+      - name: Verify That Validate Passed on the Commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The checks do not run again here. A tag can point at a commit whose
+        # Validate run failed or still runs.
+        run: |
+          result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow validate.yml --commit "$GITHUB_SHA" \
+            --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          [[ $result == 'completed success' ]] || {
+            echo "::error title=release::the newest Validate run of $GITHUB_SHA is '${result:-missing}', not a success"
             exit 1
           }
       - name: Write Release Notes
