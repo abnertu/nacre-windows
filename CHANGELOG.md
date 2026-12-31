@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking:** `plan` prints the home diff of chezmoi only with `-Verbose`. The diff shows the content of files on the host, which can hold a secret. The marked lines name each file that differs.
 - `install.ps1` prints `VITRA_REPO` without the user and the password of its URL.
 - `switch -Yes` copies each home file that it replaces and that Vitra did not write to `%LOCALAPPDATA%\vitra\originals`, and prints the directory. Without a copy, it changes nothing.
+- **Breaking:** `switch` exits with 1 when the WinGet configuration agreement is declined. It exited with 0, and `install.ps1` then reported success.
 - The last line of `plan` counts the changes, the unchanged resources and the conflicts, such as `Plan: 3 changes, 41 unchanged.` It replaces `Plan changes nothing.`
 - `plan -Verbose` also lists each resource without a change, with `=`.
 - A failed command prints one line, `vitra:` and its message, to the error stream. It printed the error view of PowerShell, with the source line of the core. With `-Verbose`, the script stack follows.

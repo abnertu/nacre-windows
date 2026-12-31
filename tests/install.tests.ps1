@@ -64,6 +64,23 @@ Test 'install prints no user and no password of VITRA_REPO' {
     }
 }
 
+Test 'install fails when the WinGet agreement is declined' {
+    $fixture = New-InstallFixture
+
+    try {
+        $result = Invoke-Install $fixture @{ VITRA_FAKE_WINGET_EXIT = '-1978286069' }
+        Assert-ErrorMatch $result.Output 'install: upgrade self failed'
+        Assert-True ($result.ExitCode -eq 1) "install exits with $($result.ExitCode)."
+        # Windows PowerShell printed the whole script with an error record.
+        Assert-NoMatch $result.Output 'function Find-Machine' 'for the source of install.ps1'
+        # Windows PowerShell prints the source of install.ps1 with the error, so
+        # match the line with a path, which only a run prints.
+        Assert-NoMatch $result.Output ('Vitra is ready in ' + [regex]::Escape($fixture.Root))
+    } finally {
+        Stop-TestWeb $fixture.Web
+    }
+}
+
 Test 'install clones the machine repository' {
     foreach ($layout in @('windows', '')) {
         $fixture = New-InstallFixture
@@ -204,7 +221,7 @@ Test 'install keeps the session of Invoke-Expression' {
         $lines = @(
             'Set-StrictMode -Off'
             "`$ErrorActionPreference = 'Continue'"
-            "Invoke-Expression ([IO.File]::ReadAllText('$installer'))"
+            "try { Invoke-Expression ([IO.File]::ReadAllText('$installer')) } catch { [Console]::Error.WriteLine(`$_.Exception.Message) }"
             'Write-Output "after preference=$ErrorActionPreference undefined=$($null -eq $notDefinedAnywhere)"'
         )
 
@@ -212,8 +229,22 @@ Test 'install keeps the session of Invoke-Expression' {
         $environment = @{ VITRA_FAKE_WINGET_VERSION = 'v1.0.0' }
         foreach ($key in $fixture.Web.Environment.Keys) { $environment[$key] = $fixture.Web.Environment[$key] }
         $result = Invoke-TestScript -Root $fixture.Root -Script $driver -Environment $environment
-        Assert-ErrorMatch $result.Output 'too old'
+        Assert-ErrorMatch $result.Output 'install: WinGet v1\.0\.0 is too old'
+        Assert-NoMatch $result.Output 'function Find-Machine' 'for the source of install.ps1'
         Assert-Match $result.Output 'after preference=Continue undefined=True'
+
+        # As a provisioning script runs it: the process reports the failure.
+        $lines = @(
+            "`$ErrorActionPreference = 'Continue'"
+            "& (Get-Process -Id `$PID).Path -NoProfile -NonInteractive -Command `"Invoke-Expression ([IO.File]::ReadAllText('$installer'))`""
+            'exit $LASTEXITCODE'
+        )
+
+        Set-TestFile $driver ($lines -join "`n")
+        $result = Invoke-TestScript -Root $fixture.Root -Script $driver -Environment $environment
+        Assert-True ($result.ExitCode -eq 1) "The process of iex exits with $($result.ExitCode)."
+        Assert-ErrorMatch $result.Output 'install: WinGet v1\.0\.0 is too old'
+        Assert-NoMatch $result.Output 'function Find-Machine' 'for the source of install.ps1'
     } finally {
         Stop-TestWeb $fixture.Web
     }

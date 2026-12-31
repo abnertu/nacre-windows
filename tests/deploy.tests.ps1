@@ -127,11 +127,10 @@ Test 'a command refuses an option that it does not use' {
     Assert-True (-not (Get-ChildItem (Join-Path $root 'state'))) 'A refused command wrote to the state directory.'
 }
 
-Test 'a declined WinGet agreement applies nothing and exits cleanly' {
+Test 'a declined WinGet agreement applies nothing and is a failure' {
     $root = New-TestMachine -WithoutRoleModules
     $result = Invoke-Vitra -Root $root -Arguments @('switch') -Environment @{ VITRA_FAKE_WINGET_EXIT = '-1978286069' }
-    Assert-Success $result
-    Assert-Match $result.Output 'agreement was declined'
+    Assert-Failure $result 'agreement was declined'
     Assert-NoMatch $result.Log 'chezmoi apply'
     Assert-True (-not (Test-Path (Join-Path $root 'state\pending.json'))) 'A declined switch kept the pending marker.'
     Assert-True (-not (Test-Path (Join-Path $root 'state\current.json'))) 'A declined switch recorded an artifact.'

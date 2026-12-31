@@ -47,6 +47,7 @@
     }
 
     $temporary = $null
+    $failure = ''
 
     try {
         $repo = 'abnertu/vitra'
@@ -163,8 +164,20 @@
 
         Write-Host "Vitra is ready in $machine."
     } catch {
-        Write-Error -ErrorRecord $_ -ErrorAction Continue
+        # An error record of this block makes the error view of Windows
+        # PowerShell print the whole script, so the message leaves below.
+        $failure = "install: $($_.Exception.Message)"
     } finally {
         if ($temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue }
     }
+
+    if ($failure -and $MyInvocation.MyCommand.ScriptBlock.File) {
+        # A run of this file: one line, and the status of the process.
+        if ($Host.Name -eq 'ConsoleHost') { [Console]::Error.WriteLine($failure) } else { $Host.UI.WriteErrorLine($failure) }
+        exit 1
+    }
+
+    # Under iex, the session stays, and the caller gets a terminating error:
+    # `powershell -Command "irm ... | iex"` then exits with 1.
+    if ($failure) { throw $failure }
 }

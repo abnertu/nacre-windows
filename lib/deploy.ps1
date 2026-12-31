@@ -363,10 +363,10 @@ function Invoke-VitraDeployment {
     Invoke-VitraPackageStage -Build $Build -Update:$Update -Yes:$Yes
 
     if ($script:VitraExitCode -eq $script:VitraWinGetAgreementDeclined) {
-        # WinGet applied nothing; this switch did not start.
+        # WinGet applied nothing; this switch did not start. It is a failure:
+        # install.ps1 and upgrade self read the status and go on after a 0.
         Remove-Item -LiteralPath $pending -Force
-        Write-VitraLine -Text 'Not applied' -Style Attention -Rest ': the WinGet configuration agreement was declined. Run switch again and accept it, or add -Yes.'
-        return
+        throw 'Not applied: the WinGet configuration agreement was declined. Switch installed no package and wrote no home file. Run switch again and accept it, or add -Yes.'
     }
 
     Add-VitraUserPath $Build

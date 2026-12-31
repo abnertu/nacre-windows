@@ -147,7 +147,7 @@ Each task has one owner:
 | --- | --- |
 | `winget configure` failed | Run `winget --info`. Read the newest files in its `Logs` directory. Then run `switch` again. |
 | `checkhealth` reports an interrupted switch | Fix the reported cause. Then run `switch` again. |
-| The WinGet agreement was declined | Run `switch` again and accept it, or add `-Yes`. Nothing changed. |
+| The WinGet agreement was declined | `switch` exits with 1. It installed no package and wrote no home file. Run it again and accept, or add `-Yes`. |
 | A command says that another Vitra run uses a path | It continues when that run ends. Look for an installer that waits for an answer. |
 | A setting was renamed | Use the name in the error message. |
 
