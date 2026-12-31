@@ -42,6 +42,7 @@ function Remove-VitraState {
             'Execution policy'  = 'Set-ExecutionPolicy Undefined -Scope CurrentUser, in each PowerShell edition.'
         }
 
+        if (Test-Path -LiteralPath (Join-Path $state 'originals')) { $kept['Originals'] = "delete '$(Join-Path $state 'originals')'. It holds the copies of the home files that a switch replaced." }
         foreach ($name in $kept.Keys) { Write-VitraLine -Text ('  {0,-18} {1}' -f $name, $kept[$name]) }
 
         if (-not $Yes) {

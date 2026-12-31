@@ -351,6 +351,10 @@ function Invoke-VitraDeployment {
     param($Build, $ModuleState, $Withdrawals, [string]$Revision, [switch]$Update, [switch]$Yes)
     $state = Get-VitraStateRoot
     $pending = Join-Path $state 'pending.json'
+    $originals = @{}
+    # -Yes applies without a question, so nobody can refuse a replacement.
+    # The copy comes first: a failed copy then stops before any change.
+    if ($Yes) { Save-VitraOriginals -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals }
     # Record the intent before a mutation; clear it after success.
     Write-VitraRecord $pending @{ Id = $build.Id; Started = (Get-Date).ToUniversalTime().ToString('o') }
 
@@ -387,6 +391,8 @@ function Invoke-VitraDeployment {
 
     Set-VitraSourceLinks $build
     Restore-VitraWithdrawn $build
+    # A file can have changed during the package stage.
+    if ($Yes) { Save-VitraOriginals -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals }
     $apply = @('apply') + (Get-VitraChezmoiArguments $build.Path)
     # Interactive apply asks before it replaces a file that differs.
     if (-not $Yes) { $apply += '--interactive' }

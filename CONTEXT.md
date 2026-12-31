@@ -29,7 +29,7 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 
 1. Build the artifact.
 2. Preflight source targets, module paths and `XDG_CONFIG_HOME`. Stop before deployment when a target is unsafe or the variable has another value.
-3. Write `pending.json`.
+3. With `-Yes`, copy each declared home file that the host has with a content that Vitra did not write, to `originals\<time>\`. Write `pending.json`.
 4. Declare `XDG_CONFIG_HOME`.
 5. Query WinGet, and configure only the packages that differ. When a query fails twice, configure every package. Record each version that changed in `changes\<time>.json`.
 6. Add `~/.local/bin` to the User PATH. Add new persistent PATH entries to the process.

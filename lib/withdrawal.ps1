@@ -63,8 +63,9 @@ function Get-VitraWithdrawnState {
 # switch and the intent of an interrupted withdrawal.
 function Get-VitraWithdrawals {
     param($Build)
-    $result = @{ Entries = @(); Notes = @() }
     $files = @{}
+    # Files holds the hashes of each home file that an earlier artifact declared.
+    $result = @{ Entries = @(); Notes = @(); Files = $files }
     $links = @{}
     $ids = @()
     $generations = Get-VitraGenerations

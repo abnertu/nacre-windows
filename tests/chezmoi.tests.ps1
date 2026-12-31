@@ -53,3 +53,14 @@ Test 'a rollback brings back a home file that a switch deleted' {
     Assert-Success $result
     Assert-True ((Test-Path -LiteralPath $gone) -and (Read-TestText $gone) -ceq "a`n") 'The rollback did not bring the file back.'
 }
+
+Test 'switch -Yes replaces a home file that was there before, and keeps its copy' {
+    $machine = New-TestChezmoiMachine -HomeFiles @{ '.vimrc' = "set number`n" }
+    $root = $machine.Root
+    $vimrc = Join-Path $root 'home\.vimrc'
+    Set-TestFile $vimrc "mine`n"
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
+    Assert-True ((Read-TestText $vimrc) -ceq "set number`n") 'Switch did not replace the file.'
+    $copies = @(Get-ChildItem -LiteralPath (Join-Path $root 'state\originals') -Recurse -File -Force)
+    Assert-True ($copies.Count -eq 1 -and (Read-TestText $copies[0].FullName) -ceq "mine`n") 'The copy is not the file from before.'
+}

@@ -56,6 +56,14 @@ An outdated package is no problem, because only `upgrade system` acts on it. `pa
 
 WinGet does not list each program and cannot read each version. An unknown version shows as `unknown`.
 
+## Copies of replaced home files
+
+`switch -Yes` asks no question. Before it changes the host, it copies each declared home file that the host has with another content, and that Vitra did not write that way.
+The copies go to `%LOCALAPPDATA%\vitra\originals\<time>\`, under the name of the target. `switch` prints the directory and the names, never the content.
+`switch` stops before the first change when it cannot write a copy.
+Vitra never deletes a copy, and `uninstall` keeps the directory. Delete it yourself.
+A copy covers a file of `files/` and of the core. It does not cover an entry of a source archive.
+
 ## Withdraw a home file or a link
 
 `switch` and `rollback` delete what Vitra made and the declaration no longer holds:
