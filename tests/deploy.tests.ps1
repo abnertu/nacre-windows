@@ -192,6 +192,8 @@ Test 'a failed command prints one line with its message, and the stack only with
     $verbose = (Invoke-Vitra -Root $root -Arguments @('frobnicate', '-Verbose')).Output -replace '\s+', ''
     Assert-Match $verbose $position 'with -Verbose'
     # The text of a command that prints to the output stays free of the error.
+    # Windows PowerShell turns a redirected native error into a terminating one.
+    $ErrorActionPreference = 'Continue'
     $json = & $script:Shell -NoProfile -NonInteractive -File (Join-Path $script:CoreRoot 'vitra-core.ps1') frobnicate 2>$null
     Assert-True (-not $json) "The output holds the error: $json"
 }
