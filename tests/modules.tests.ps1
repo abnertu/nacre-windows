@@ -308,7 +308,7 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
     $environment = Get-ModuleFixtureEnvironment $root
     $moduleDirectory = Join-Path $root 'home\Documents\PowerShell\Modules\Fixture'
 
-    $plan = Invoke-Vitra -Root $root -Arguments @('plan', '-Yes') -Environment $environment
+    $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Switch installs PowerShell module .Fixture. version .1.0.'
     Assert-Match $plan.Output 'PowerShell\\Modules\\Fixture'
@@ -321,7 +321,7 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
     $staging = Join-Path $moduleDirectory ('1.0.tmp-' + ('a' * 32))
     New-VitraDirectory $staging
     Set-TestFile (Join-Path $moduleDirectory '1.0.0\Fixture.psd1') "@{ ModuleVersion = '1.0.0' }"
-    $plan = Invoke-Vitra -Root $root -Arguments @('plan', '-Yes') -Environment $environment
+    $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Stale module staging directory'
     Assert-Match $plan.Output 'has a higher version .1.0.0.'
@@ -332,7 +332,7 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
     Assert-True (Test-Path -LiteralPath $staging) 'Plan or checkhealth deleted stale staging.'
 
     Remove-Item -LiteralPath (Join-Path $moduleDirectory '1.0\Fixture.psd1')
-    $plan = Invoke-Vitra -Root $root -Arguments @('plan', '-Yes') -Environment $environment
+    $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
     Assert-Success $plan
     Assert-Match $plan.Output 'Switch stops: .*'
     Assert-Match $plan.Output 'without a regular'

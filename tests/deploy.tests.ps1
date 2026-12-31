@@ -117,7 +117,7 @@ Test 'a command refuses an option that it does not use' {
     $root = New-TestMachine -WithoutRoleModules
 
     $cases = @(
-        @{ Arguments = @('build', '-Yes'); Error = "'build' takes no -Yes" }
+        @{ Arguments = @('plan', '-Yes'); Error = "'plan' takes no -Yes" }
         @{ Arguments = @('switch', '-Yes', '-Rev', 'x'); Error = "'switch' takes no -Rev" }
         @{ Arguments = @('upgrade', 'system', '-Version', '1.0'); Error = "'upgrade' takes no -Version" }
         @{ Arguments = @('status', '-Json'); Error = "'status' takes no -Json" }
@@ -125,8 +125,6 @@ Test 'a command refuses an option that it does not use' {
 
     foreach ($case in $cases) { Assert-Failure (Invoke-Vitra -Root $root -Arguments $case.Arguments) $case.Error }
     Assert-True (-not (Get-ChildItem (Join-Path $root 'state'))) 'A refused command wrote to the state directory.'
-    # A machine wrapper before 0.2.0 passes it.
-    Assert-Success (Invoke-Vitra -Root $root -Arguments @('plan', '-Yes'))
 }
 
 Test 'a declined WinGet agreement applies nothing and exits cleanly' {
