@@ -15,13 +15,13 @@
   "Sources": {
     "HerdrCompose": {
       "Repo": "abnertu/herdr-compose",
-      "Rev": "4878d5326ec58fed89e78a83c93e06839a93e1fc",
-      "Sha256": "56770c47251dc863ba94c3c74e51c1d0d98b12330c24972466543a7ed237c393"
+      "Rev": "e8a87254a4add678cf0e4645ae547b1fe2e2a245",
+      "Sha256": "dbe0d00c465e37d12038899d47a7f54f87e0db86a9fe19e0405a7bbe6ce5a345"
     },
     "Neovim": {
       "Repo": "abnertu/orbit.nvim",
-      "Rev": "21bdf21500978cd5a4951641260257288b8b3ff0",
-      "Sha256": "0d046266d3e8c03bb1ea13783f2a91db5170014e83ace8c6fd7d28ec60706a25"
+      "Rev": "4ce9927734cf34a07d9d3e9315efbb88b2a8ba2f",
+      "Sha256": "7e1714d0b645a0b805f394a0624e42c46e7003ca3af1f7c1d81790dbb3527e2e"
     },
     "WezTerm": {
       "Repo": "Orbit-Lua/wezterm",
@@ -33,8 +33,8 @@
     "ProcessCompose": {
       "Asset": "process-compose_windows_amd64.zip",
       "Repo": "F1bonacc1/process-compose",
-      "Sha256": "a77d51dcb34e3e8d2b88af372ada7ca8a62cb87f0c6af0f78834c0fd6c95e2a7",
-      "Tag": "v1.124.0"
+      "Sha256": "295ff33e891c010c7236e45939df8a53e3acda6f46017a9e1f44ac6ccbebe34e",
+      "Tag": "v1.130.0"
     }
   }
 }
