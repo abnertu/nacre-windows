@@ -294,6 +294,8 @@ function Invoke-VitraCheckhealth {
         { Get-VitraSourceFindings $build }
         { Get-VitraModuleFindings $build }
         { Get-VitraEnvironmentFindings $build }
+        # An alternate home is isolated from the settings of the machine.
+        { if (-not (Test-VitraAlternateHome)) { Get-VitraWslFinding -Config $build.Config } }
     )
 
     foreach ($check in $checks) {

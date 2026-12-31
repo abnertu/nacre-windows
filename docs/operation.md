@@ -46,6 +46,10 @@ To try a local core, add `-OverrideCore <path>`. Then publish the change and run
 
 An outdated package is no problem, because only `upgrade system` acts on it. `packages` shows it as `outdated`.
 
+The `wsl` line comes only when an enabled package needs WSL 2, such as `RedHat.Podman` of the `workstation` role.
+It warns when WSL is not installed, is older than 2.5.1, or when the Virtual Machine Platform of Windows is off, and gives the command.
+The check runs no `wsl.exe` and changes nothing. With another Podman provider, such as `hyperv`, it asks nothing of WSL and does not check that provider.
+
 `packages` gives each package one of these states:
 
 | State | Meaning |

@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Ctrl+C stops a download within a second.
 - `switch -Verbose` and `upgrade system -Verbose` give `--verbose` to `chezmoi apply` and `--verbose-logs` to `winget configure`.
 - `upgrade system` prints the findings of the environment checks of `checkhealth` after a complete run, such as a second copy of a command on PATH. Its exit status stays.
+- `checkhealth` has a `wsl` line when an enabled package needs WSL 2, such as `RedHat.Podman`. It warns about a WSL that is not ready, with the command that fixes it.
 - The last line of `plan` counts the changes, the unchanged resources and the conflicts, such as `Plan: 3 changes, 41 unchanged.` It replaces `Plan changes nothing.`
 - `plan -Verbose` also lists each resource without a change, with `=`.
 - A failed command prints one line, `vitra:` and its message, to the error stream. It printed the error view of PowerShell, with the source line of the core. With `-Verbose`, the script stack follows.
