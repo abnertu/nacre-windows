@@ -29,12 +29,12 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 
 1. Build the artifact.
 2. Preflight source targets, module paths and `XDG_CONFIG_HOME`. Stop before deployment when a target is unsafe or the variable has another value.
-3. With `-Yes`, copy each declared home file that the host has with a content that Vitra did not write, to `originals\<time>\`. Write `pending.json`.
+3. With `-Yes`, copy each declared home file, tool and source directory that the host has and Vitra did not write, to `originals\<time>\`. Name each tool and source directory in `taken.json`. Write `pending.json`.
 4. Declare `XDG_CONFIG_HOME`.
 5. Query WinGet, and configure only the packages that differ. When a query fails twice, configure every package. Record each version that changed in `changes\<time>.json`.
 6. Add `~/.local/bin` to the User PATH. Add new persistent PATH entries to the process.
 7. Remove stale module staging directories. Install missing module versions.
-8. Withdraw: delete each home file and each Development link of the last switch that the artifact no longer declares, while the host has it unchanged. `withdrawn.json` holds the intent first. Check the source targets again.
+8. Withdraw: delete each home file and each Development link of the last switch that the artifact no longer declares, while the host has it unchanged and an earlier artifact holds its content. `withdrawn.json` holds the intent first. Check the source targets again.
 9. Make the Development junctions. Write each home file again that a withdrawal deleted and that the artifact declares. Then apply the chezmoi source.
 10. Link the Herdr plugins. Keep a disabled plugin disabled.
 11. Write the generation and `current.json`. Remove `pending.json`.

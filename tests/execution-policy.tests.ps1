@@ -122,7 +122,7 @@ Test 'plan and checkhealth report policy changes and switch stops at a policy bl
     $blocker = Get-VitraPolicyBlocker -Edition Core -Scope UserPolicy
 
     function Invoke-VitraBuild {
-        return @{ Path = $root; Id = 'test'; Links = @{}; Receipt = @{ Files = @() }; Config = @{ Checkhealth = @{ Commands = @{} } } }
+        return @{ Path = $root; Id = 'test'; Links = @{}; Archives = @{}; Tools = @{}; Receipt = @{ Files = @() }; Config = @{ Checkhealth = @{ Commands = @{} } } }
     }
 
     function Get-VitraModuleState { return @{ Blocking = @(); Warnings = @(); Installs = @(); Current = @(); Documents = $null } }

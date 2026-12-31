@@ -175,6 +175,19 @@ function Get-VitraPendingFinding {
     New-VitraFinding -Label 'pending' -Problems $problem -Fine 'no interrupted switch'
 }
 
+# A withdrawn home file that stays because it changed. plan and switch name it
+# once; after that switch no generation declares it.
+function Get-VitraKeptFinding {
+    param($Build)
+    $homeRoot = Get-VitraHomeRoot
+    $declared = @($Build.Receipt['Files'] | ForEach-Object { $_['Target'] })
+
+    foreach ($target in (Read-VitraWithdrawn).Kept) {
+        if ($declared -contains $target -or -not (Test-Path -LiteralPath (Join-Path $homeRoot ($target -replace '/', '\')))) { continue }
+        @{ State = 'note'; Label = 'withdrawn'; Text = "~/$target stays after its withdrawal, because it is not as Vitra made it. Delete it, or declare it again." }
+    }
+}
+
 function Get-VitraPackageFinding {
     param($Build)
     $drift = Get-VitraPackageDrift $Build.Config
@@ -254,6 +267,7 @@ function Invoke-VitraCheckhealth {
         { Get-VitraPendingFinding }
         { Get-VitraPackageFinding $build }
         { Get-VitraHomeFinding $build }
+        { Get-VitraKeptFinding $build }
         { Get-VitraSourceFindings $build }
         { Get-VitraModuleFindings $build }
         { Get-VitraEnvironmentFindings $build }

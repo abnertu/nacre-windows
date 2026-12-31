@@ -75,11 +75,30 @@ Test 'switch -Yes replaces an edited home file and writes a deleted one again' {
     Remove-Item -LiteralPath $went
 
     # chezmoi asks about both files. A run without a terminal cannot answer.
-    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('switch') -Environment $machine.Environment) 'home file ~/\.vimrc is not as Vitra made it'
+    $stopped = Invoke-Vitra -Root $root -Arguments @('switch') -Environment $machine.Environment
+    Assert-Failure $stopped '~/\.vimrc is not as Vitra made it'
+    Assert-ErrorMatch $stopped.Output '~/\.config/fixture/went\.txt changed or went since the last apply'
+    Assert-NoMatch $stopped.Log 'winget configure' 'after the stop'
     Assert-True ((Read-TestText $vimrc) -ceq "set number`nmine`n") 'A stopped switch changed the file.'
 
     Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
     Assert-True ((Read-TestText $vimrc) -ceq "set number`n" -and (Read-TestText $went) -ceq "a`n") 'Switch did not write the declared files.'
     $copies = @(Get-ChildItem -LiteralPath (Join-Path $root 'state\originals') -Recurse -File -Force)
     Assert-True ($copies.Count -eq 1 -and (Read-TestText $copies[0].FullName) -ceq "set number`nmine`n") 'The copy is not the edited file.'
+}
+
+Test 'a switch without -Yes writes a file again that an interrupted withdrawal deleted' {
+    $machine = New-TestChezmoiMachine -HomeFiles @{ '.vimrc' = "set number`n"; '.config\fixture\cut.txt' = "a`n" }
+    $root = $machine.Root
+    $cut = Join-Path $root 'home\.config\fixture\cut.txt'
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
+    # A withdrawal stopped after the delete: its intent names the file, and no
+    # list of deleted files does. The declaration holds the file again.
+    Remove-Item -LiteralPath $cut
+    Set-TestFile (Join-Path $root 'state\withdrawn.json') '{ "Pending": [ { "Kind": "file", "Target": ".config/fixture/cut.txt" } ], "Deleted": [], "Kept": [] }'
+
+    # chezmoi wrote the file, so it would ask, and this run has no terminal.
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch') -Environment $machine.Environment)
+    Assert-True ((Test-Path -LiteralPath $cut) -and (Read-TestText $cut) -ceq "a`n") 'Switch did not write the file again.'
+    Assert-True ((Read-TestText (Join-Path $root 'state\withdrawn.json')) -notmatch 'cut\.txt') 'The record still names the file.'
 }

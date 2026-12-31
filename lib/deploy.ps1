@@ -181,7 +181,9 @@ function Get-VitraHomeChanges {
         } elseif ($differs.ContainsKey($key) -and $differs[$key].Apply -eq 'A') {
             @{ Kind = '+'; Text = "source $name in ~/$target" }
         } else {
-            @{ Kind = '~'; Text = "source $name in ~/$target ($($inside.Count) of its entries differ)" }
+            $note = "$($inside.Count) of its entries differ"
+            if ($Replaced -contains $Build.Archives[$name]) { $note += '; on this host before Vitra; switch asks first, and switch -Yes keeps a copy and replaces it' }
+            @{ Kind = '~'; Text = "source $name in ~/$target ($note)" }
         }
 
         foreach ($entry in $inside) { $differs.Remove($entry) }
@@ -283,7 +285,9 @@ function Show-VitraPlan {
     if (Test-VitraCommand 'chezmoi') {
         $status = Get-VitraHomeStatus $build
         if ($status.ExitCode -ne 0) { throw "'chezmoi status' failed with exit code $($status.ExitCode): $($status.Lines -join ' ')" }
-        $replaced = @(Get-VitraReplacedFiles -Build $build -Withdrawals $withdrawals | ForEach-Object { $_.Target })
+        $found = @(Get-VitraReplacedFiles -Build $build -Withdrawals $withdrawals)
+        foreach ($file in ($found | Where-Object { $_.ContainsKey('Error') })) { Add-VitraChange $plan '!' "~/$($file.Target) cannot be read: $($file.Error) Close the program that holds it." }
+        $replaced = @($found | ForEach-Object { $_.Target })
         foreach ($change in (Get-VitraHomeChanges -Build $build -Status $status.Lines -Replaced $replaced)) { Add-VitraChange $plan $change.Kind $change.Text }
         # The diff prints the content of a file on the host, which can hold a secret.
         if ($VerbosePreference -eq 'Continue') { Invoke-VitraNative -Command 'chezmoi' -Arguments (@('diff', '--no-pager') + (Get-VitraChezmoiArguments $build.Path)) }
@@ -303,11 +307,28 @@ function Assert-VitraSwitchPreflight {
     if ($configHome.State -eq 'different') { $issues += "XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'. Change ConfigHome or the variable." }
     $issues += @(Get-VitraModulePolicyChanges $Build | Where-Object { $_.Blocking } | ForEach-Object { $_.Message })
 
-    # chezmoi asks before it replaces such a file. Without an answer it fails,
-    # and that failure would come after the package stage.
+    $replaced = @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals)
+    # Without the content, no copy and no comparison is possible.
+    foreach ($file in ($replaced | Where-Object { $_.ContainsKey('Error') })) { $issues += "~/$($file.Target) cannot be read: $($file.Error) Close the program that holds it." }
+
+    # chezmoi asks before it replaces what is below. Without an answer it
+    # fails, and that failure would come after the package stage.
     if (-not $Yes -and -not (Test-VitraCanAsk)) {
-        foreach ($file in (Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals)) {
-            $issues += "home file ~/$($file.Target) is not as Vitra made it, and nobody can answer the question of chezmoi. Run switch in a terminal, or add -Yes, which keeps a copy and replaces the file."
+        $named = @()
+        $advice = 'nobody can answer the question of chezmoi. Run switch in a terminal, or add -Yes'
+
+        foreach ($file in ($replaced | Where-Object { -not $_.ContainsKey('Error') })) {
+            $named += $file.Target
+            $issues += "~/$($file.Target) is not as Vitra made it, and $advice, which keeps a copy and replaces it."
+        }
+
+        if (Test-VitraCommand 'chezmoi') {
+            # Vitra writes a file again that it deleted itself, with no question.
+            $own = @(Get-VitraRestoreTargets $Build)
+
+            foreach ($target in (Get-VitraAskedFiles $Build | Where-Object { $named -notcontains $_ -and $own -notcontains $_ })) {
+                $issues += "~/$target changed or went since the last apply, and $advice, which writes it again."
+            }
         }
     }
 
@@ -363,12 +384,22 @@ function Invoke-VitraDeployment {
     param($Build, $ModuleState, $Withdrawals, [string]$Revision, [switch]$Update, [switch]$Yes)
     $state = Get-VitraStateRoot
     $pending = Join-Path $state 'pending.json'
+    $earlier = @()
+    # A switch that failed can have written home files. Keep its artifact
+    # known, also after the next failure, so that those files count as Vitra's.
+    try { $earlier = @(Get-VitraEarlierIds | Where-Object { $_ -ne $build.Id }) } catch { Write-Verbose "pending.json cannot be read: $($_.Exception.Message)" }
+    $generations = Get-VitraGenerations
+    if ($generations.Count -gt 0) { $earlier = @($earlier | Where-Object { $_ -ne $generations[-1].Id }) }
     $originals = @{}
     # -Yes applies without a question, so nobody can refuse a replacement.
     # The copy comes first: a failed copy then stops before any change.
-    if ($Yes) { Save-VitraOriginals -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals }
+    if ($Yes) { Save-VitraOriginals -Build $Build -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals }
+    # A declined agreement applies nothing of this artifact, so the record of
+    # an earlier switch that did not end comes back then.
+    $unfinished = ''
+    if (Test-Path -LiteralPath $pending) { $unfinished = [IO.File]::ReadAllText($pending) }
     # Record the intent before a mutation; clear it after success.
-    Write-VitraRecord $pending @{ Id = $build.Id; Started = (Get-Date).ToUniversalTime().ToString('o') }
+    Write-VitraRecord $pending @{ Id = $build.Id; Started = (Get-Date).ToUniversalTime().ToString('o'); Earlier = $earlier }
 
     Set-VitraConfigHome $build.Config
 
@@ -377,7 +408,7 @@ function Invoke-VitraDeployment {
     if ($script:VitraExitCode -eq $script:VitraWinGetAgreementDeclined) {
         # WinGet applied nothing; this switch did not start. It is a failure:
         # install.ps1 and upgrade self read the status and go on after a 0.
-        Remove-Item -LiteralPath $pending -Force
+        if ($unfinished) { [IO.File]::WriteAllText($pending, $unfinished) } else { Remove-Item -LiteralPath $pending -Force }
         throw 'Not applied: the WinGet configuration agreement was declined. Switch installed no package and wrote no home file. Run switch again and accept it, or add -Yes.'
     }
 
@@ -406,9 +437,11 @@ function Invoke-VitraDeployment {
 
     # A file can have changed during the package stage.
     if ($Yes) {
-        Save-VitraOriginals -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals
+        $homeRoot = Get-VitraHomeRoot
+        $asked = @(Get-VitraAskedFiles $Build | ForEach-Object { Join-Path $homeRoot ($_ -replace '/', '\') })
+        # The copy comes directly before the apply that replaces the file.
+        Save-VitraOriginals -Build $Build -Files @(Get-VitraReplacedFiles -Build $Build -Withdrawals $Withdrawals) -Saved $originals
         # -Yes answers each question of chezmoi with yes. The copies are there.
-        $asked = @(Get-VitraAskedFiles $Build)
         if ($asked.Count -gt 0) { Invoke-VitraNative -Command 'chezmoi' -Arguments (@('apply', '--force') + $asked + (Get-VitraChezmoiArguments $build.Path)) }
     }
 
@@ -422,6 +455,8 @@ function Invoke-VitraDeployment {
     Add-VitraGeneration -Id $build.Id -Revision $Revision -Switched $switched
     Write-VitraRecord (Join-Path $state 'current.json') @{ Id = $build.Id; Path = $build.Path; Revision = $Revision; Switched = $switched }
 
+    # The apply ended, so it wrote each tool and each source directory.
+    Add-VitraTaken $Build
     Remove-Item -LiteralPath $pending -Force
     Write-VitraLine -Text 'Switched' -Style Good -Rest " to $($build.Id)."
 }

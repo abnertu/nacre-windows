@@ -57,6 +57,8 @@ function New-TestRoot {
         New-Item -ItemType Directory -Path (Join-Path $path $name) | Out-Null
     }
 
+    # 'winget configure' first runs the file VITRA_FAKE_WINGET_RUN, as an
+    # installer that changes the host during the package stage.
     # Fake native commands log their arguments. An exit code comes from
     # VITRA_FAKE_<COMMAND>_EXIT. 'winget export' writes VITRA_FAKE_WINGET_EXPORT, or
     # an export without packages. 'winget upgrade' prints VITRA_FAKE_WINGET_UPGRADES.
@@ -89,6 +91,7 @@ function New-TestRoot {
         'if defined VITRA_FAKE_WINGET_UPGRADES (type "%VITRA_FAKE_WINGET_UPGRADES%") else (echo No installed package found matching input criteria.)'
         'exit /b 0'
         ':configure'
+        'if defined VITRA_FAKE_WINGET_RUN call "%VITRA_FAKE_WINGET_RUN%"'
         'copy /y "%~3" "%VITRA_FAKE_LOG%.configure" >nul'
         'if defined VITRA_FAKE_WINGET_EXPORT_AFTER copy /y "%VITRA_FAKE_WINGET_EXPORT_AFTER%" "%VITRA_FAKE_WINGET_EXPORT%" >nul'
         'if defined VITRA_FAKE_WINGET_EXIT exit /b %VITRA_FAKE_WINGET_EXIT%'

@@ -148,6 +148,8 @@ Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi s
 - Never run `docs/assets/demo/record.ps1` on a workstation. It installs packages and writes home files. Use `record-in-sandbox.ps1`.
 - Never remove a package or a module version for a withdrawn declaration. A Windows uninstaller can delete user data, open a window or need a restart.
 - Delete a withdrawn home file or Development link only while the host has it as Vitra made it. Show it in `plan` first. Keep a changed one, and print a line for it.
+- Check a withdrawn entry again directly before its delete, with no other work between. The host can change after the plan.
+- Copy what a switch without a question replaces and Vitra did not make to `originals` first. Stop before the first change when the copy fails.
 - Delete only the declared target of a withdrawal. Never delete a directory, and never delete through a link.
 - Delete staging directories owned by Vitra.
 - Never capture host state into a machine repository automatically.

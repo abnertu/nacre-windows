@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 
 # What Vitra writes to its state directory. The machine wrapper caches
 # the core there before each command, so the core alone is no deployment.
-$script:VitraStateNames = @('builds', 'generations', 'changes', 'chezmoi-cache', 'chezmoistate.boltdb', 'current.json', 'current.json.tmp', 'pending.json', 'pending.json.tmp', 'withdrawn.json', 'withdrawn.json.tmp', 'packages.winget')
+$script:VitraStateNames = @('builds', 'generations', 'changes', 'chezmoi-cache', 'chezmoistate.boltdb', 'current.json', 'current.json.tmp', 'pending.json', 'pending.json.tmp', 'withdrawn.json', 'withdrawn.json.tmp', 'taken.json', 'taken.json.tmp', 'packages.winget')
 
 function Invoke-VitraUninstall {
     param([switch]$Yes)

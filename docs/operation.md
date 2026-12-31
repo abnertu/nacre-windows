@@ -59,15 +59,18 @@ WinGet does not list each program and cannot read each version. An unknown versi
 ## Copies of replaced home files
 
 A declared home file can be on the host with a content that Vitra did not write: it was there before, or you edited it. `plan` says so in the line of the file.
+The same holds for a tool, and for the directory of a source archive such as `~/.config/nvim`, that was there before the first switch.
 
 - `switch` in a terminal lets chezmoi ask before it replaces the file.
-- `switch` without a terminal stops before the first change, and names the file.
-- `switch -Yes` asks no question. It copies the file first, and then replaces it. It also writes a declared file again that you deleted.
+- `switch` without a terminal stops before the first change, and names the file. It also stops for a declared file that you deleted.
+- `switch -Yes` asks no question. It copies the file or the directory first, and then replaces it. It also writes a declared file again that you deleted.
 
 The copies go to `%LOCALAPPDATA%\vitra\originals\<time>\`, under the name of the target. `switch` prints the directory and the names, never the content.
-`switch` stops before the first change when it cannot write a copy.
+`switch` stops before the first change when it cannot read a file or write its copy, for example while a program holds the file.
 Vitra never deletes a copy, and `uninstall` keeps the directory. Delete it yourself.
-A copy covers a file of `files/` and of the core. It does not cover an entry of a source archive.
+A copy of a directory leaves out each link in it, and `switch` names each one.
+A switch copies a tool or a source directory one time. `taken.json` in the state directory names what Vitra took over.
+A switch that fails before its end makes no second copy at the next attempt.
 
 ## Withdraw a home file or a link
 
@@ -77,8 +80,11 @@ A copy covers a file of `files/` and of the core. It does not cover an entry of 
 - A Development link, when it still points at the declared worktree. The worktree stays.
 
 `plan` shows each one first, with `withdrawn`. A file that you edited stays, and `plan` and `switch` print a line for it. Delete it yourself.
+A file that Vitra cannot read or delete stays too, for example while a program holds it.
+`checkhealth` names it in a `note` line until it goes.
 Vitra deletes no directory, and no file below a link.
-When the artifact of the last switch is gone, Vitra keeps each file that only that artifact declared, and says so.
+When no earlier artifact in `builds` holds the content of a file, Vitra keeps the file and says so, because no rollback could write it again.
+When `withdrawn.json` in the state directory cannot be read, each command names it and stops. Delete that record, then run the command again.
 A later `switch` or `rollback` to a declaration with the file writes it again.
 A package, a module version, a tool and a source directory stay after a withdrawal. `uninstall` deletes none of them.
 

@@ -31,56 +31,85 @@ Test 'switch deletes a withdrawn home file that is unchanged, and keeps each oth
     foreach ($name in 'neighbor.txt', 'LOWER.txt') { Assert-True (Test-Path -LiteralPath (Join-Path $fixture $name)) "Switch deleted $name." }
     Assert-True (Test-Path -LiteralPath (Join-Path $root 'home\.vimrc')) 'Switch deleted a declared file.'
     Assert-NoMatch (Invoke-Vitra -Root $root -Arguments @('plan')).Output 'gone\.txt' 'after the withdrawal'
+
+    # No later plan names the kept file, so checkhealth does until it goes.
+    $note = '(?m)^note  withdrawn ~/\.config/fixture/edited\.txt stays after its withdrawal'
+    Assert-NoMatch (Invoke-Vitra -Root $root -Arguments @('plan')).Output 'edited\.txt' 'after the switch'
+    Assert-Match (Invoke-Vitra -Root $root -Arguments @('checkhealth')).Output $note
+    Remove-Item -LiteralPath (Join-Path $fixture 'edited.txt')
+    Assert-NoMatch (Invoke-Vitra -Root $root -Arguments @('checkhealth')).Output 'edited\.txt' 'after the file went'
 }
 
-Test 'a deleted home file comes back with the declaration, also after a failed run' {
-    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\back.txt' = "a`n" }
-    $source = Join-Path $root 'machine\files\.config\fixture\back.txt'
-    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
-    Set-TestFile (Join-Path $root 'home\.config\fixture\back.txt') "a`n"
-    Remove-Item -LiteralPath $source
-    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
-
-    # chezmoi asks before it writes a file that it wrote and that is gone, so
-    # Vitra names the file to it with --force until one apply succeeds.
-    Set-TestFile $source "a`n"
-    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment @{ VITRA_FAKE_CHEZMOI_EXIT = '1' }) 'exit code 1'
-    [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
-    Assert-Match (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')).Log 'chezmoi apply --force \S*back\.txt '
-    [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
-    Assert-NoMatch (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')).Log 'apply --force' 'after an apply that succeeded'
-}
-
-Test 'a file that an interrupted withdrawal deleted comes back with the declaration' {
-    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\cut.txt' = "a`n" }
-    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
-    # The run stopped after the delete: the intent names the file, and no list of deleted files does.
-    Set-TestFile (Join-Path $root 'state\withdrawn.json') '{ "Pending": [ { "Kind": "file", "Target": ".config/fixture/cut.txt", "Hashes": [ "0" ] } ], "Deleted": [] }'
-    [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
-    Assert-Match (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')).Log 'chezmoi apply --force \S*cut\.txt '
-}
-
-Test 'a withdrawal goes on after an interruption, and keeps what it cannot check' {
-    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\late.txt' = "a`n" }
+Test 'a failed package stage deletes nothing, and the next switch deletes only what a rollback can write again' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\left.txt' = "a`n"; '.config\fixture\late.txt' = "b`n" }
     Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
     $current = (ConvertFrom-Json (Read-TestText (Join-Path $root 'state\current.json'))).Id
+    $left = Join-Path $root 'home\.config\fixture\left.txt'
     $late = Join-Path $root 'home\.config\fixture\late.txt'
-    $left = Join-Path $root 'home\.config\left.txt'
-    $other = Join-Path $root 'home\.config\other.txt'
-    foreach ($path in $late, $left, $other) { Set-TestFile $path "a`n" }
-    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $left).Hash.ToLowerInvariant()
-    # An interrupted run left its intent: one file as Vitra made it, and one that changed.
-    Set-TestFile (Join-Path $root 'state\withdrawn.json') "{ `"Pending`": [ { `"Kind`": `"file`", `"Target`": `".config/left.txt`", `"Hashes`": [ `"$hash`" ] }, { `"Kind`": `"file`", `"Target`": `".config/other.txt`", `"Hashes`": [ `"0`" ] } ], `"Deleted`": [] }"
-    Remove-Item -LiteralPath (Join-Path $root 'machine\files\.config\fixture\late.txt')
-    # Without the artifact of the last switch, no hash says how Vitra made late.txt.
-    Remove-Item -LiteralPath (Join-Path $root "state\builds\$current") -Recurse
+    Set-TestFile $left "a`n"
+    Set-TestFile $late "b`n"
+    foreach ($name in 'left.txt', 'late.txt') { Remove-Item -LiteralPath (Join-Path $root "machine\files\.config\fixture\$name") }
+
+    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment @{ VITRA_FAKE_WINGET_EXIT = '-2147467259' }) 'exit code'
+    Assert-True ((Test-Path -LiteralPath $left) -and (Test-Path -LiteralPath $late)) 'A switch that failed in the package stage deleted a file.'
+
+    # The artifact of the last switch lost its copy of late.txt, so a rollback
+    # could not write that file again.
+    $copy = @(Get-ChildItem -LiteralPath (Join-Path $root "state\builds\$current\home") -Recurse -File -Force | Where-Object { $_.Name -eq 'late.txt' })
+    Assert-True ($copy.Count -eq 1) 'The fixture has no copy of late.txt in the artifact.'
+    Remove-Item -LiteralPath $copy[0].FullName
+    $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')
+    Assert-Success $result
+    Assert-True (-not (Test-Path -LiteralPath $left)) 'The switch after the failure kept the withdrawn file.'
+    Assert-True (Test-Path -LiteralPath $late) 'Switch deleted a file that no artifact can write again.'
+    Assert-Match $result.Output 'late\.txt \(withdrawn, but no earlier artifact holds its content any more; it stays\)'
+}
+
+Test 'a withdrawal never deletes below a link' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\deep\below.txt' = "a`n" }
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
+    # The operator made the directory a link to another place with the same file.
+    $elsewhere = Join-Path $root 'elsewhere'
+    Set-TestFile (Join-Path $elsewhere 'below.txt') "a`n"
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'home\.config\fixture') | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $root 'home\.config\fixture\deep') -Target $elsewhere | Out-Null
+    Remove-Item -LiteralPath (Join-Path $root 'machine\files\.config\fixture\deep\below.txt')
 
     $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')
     Assert-Success $result
-    Assert-True (-not (Test-Path -LiteralPath $left)) 'The next run did not finish the withdrawal.'
-    Assert-True (Test-Path -LiteralPath $other) 'The next run deleted a file that changed.'
-    Assert-True (Test-Path -LiteralPath $late) 'Switch deleted a file without the artifact that declared it.'
-    Assert-Match $result.Output 'an earlier artifact cannot be read'
+    Assert-True (Test-Path -LiteralPath (Join-Path $elsewhere 'below.txt')) 'The withdrawal deleted a file through a link.'
+    Assert-Match $result.Output 'below\.txt \(withdrawn, but [^\r\n]* is a link; it stays\)'
+}
+
+Test 'a withdrawal never deletes a directory that took the place of a file' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\place.txt' = "a`n" }
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
+    $inner = Join-Path $root 'home\.config\fixture\place.txt\inner.txt'
+    Set-TestFile $inner "mine`n"
+    Remove-Item -LiteralPath (Join-Path $root 'machine\files\.config\fixture\place.txt')
+
+    $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes')
+    Assert-Success $result
+    Assert-True (Test-Path -LiteralPath $inner) 'The withdrawal deleted a directory.'
+    Assert-Match $result.Output 'place\.txt \(withdrawn, but it is no file now; it stays\)'
+}
+
+Test 'a withdrawal checks a file again directly before the delete' {
+    $root = New-TestMachine -WithoutRoleModules -HomeFiles @{ '.config\fixture\race.txt' = "a`n" }
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
+    $race = Join-Path $root 'home\.config\fixture\race.txt'
+    Set-TestFile $race "a`n"
+    Remove-Item -LiteralPath (Join-Path $root 'machine\files\.config\fixture\race.txt')
+    Assert-Match (Invoke-Vitra -Root $root -Arguments @('plan')).Output '(?m)^~ home file ~/\.config/fixture/race\.txt \(withdrawn; Vitra deletes it\)'
+
+    # The file changes during the package stage, after the plan of the switch.
+    $edit = Join-Path $root 'edit.cmd'
+    Set-TestFile $edit "@echo mine>>`"$race`"`r`n"
+    $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment @{ VITRA_FAKE_WINGET_RUN = $edit }
+    Assert-Success $result
+    Assert-Match $result.Log 'winget configure'
+    Assert-True ((Test-Path -LiteralPath $race) -and (Read-TestText $race) -match 'mine') 'The withdrawal deleted a file that changed after its plan.'
+    Assert-Match $result.Output "(?m)^Kept [^\r\n]*race\.txt[^\r\n]*it was edited on this host"
 }
 
 Test 'switch removes a withdrawn Development link and keeps the worktree' {
