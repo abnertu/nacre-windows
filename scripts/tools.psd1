@@ -1,6 +1,17 @@
 # The pinned programs of format.ps1 and lint.ps1. get-tool.ps1 downloads each
 # archive to the temporary directory and checks it.
 @{
+    # Layout and defects of TOML.
+    taplo      = @{
+        Url    = 'https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-windows-x86_64.zip'
+        Sha256 = '1615eed140039bd58e7089109883b1c434de5d6de8f64a993e6e8c80ca57bdf9'
+    }
+
+    # Defects of YAML. It is a Python package with no program for Windows, so
+    # get-tool.ps1 cannot fetch it. Install this version with:
+    # python -m pip install yamllint==1.38.0
+    yamllint   = @{ Version = '1.38.0' }
+
     # Layout, links and anchors of Markdown.
     rumdl      = @{
         Url    = 'https://github.com/rvben/rumdl/releases/download/v0.4.4/rumdl-v0.4.4-x86_64-pc-windows-msvc.zip'

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Format every PowerShell, Markdown and YAML file in the repository.
+    Format every PowerShell, Markdown, YAML and TOML file in the repository.
 .DESCRIPTION
     Invoke-Formatter applies PSScriptAnalyzerSettings.psd1. Then an AST pass
     applies the blank-line rules that PSScriptAnalyzer does not have:
@@ -15,7 +15,7 @@
     first and the last statement of a block get no padding.
 
     rumdl formats the Markdown files with .rumdl.toml, and yamlfmt formats
-    the YAML files with .yamlfmt.yml.
+    the YAML files with .yamlfmt.yml. taplo formats each tracked TOML file.
 
     -Check changes nothing. It lists each file that is not formatted and
     exits with code 1.
@@ -218,12 +218,18 @@ foreach ($file in $files) {
 foreach ($relative in $unformatted) { if ($Check) { Write-Host "Not formatted: $relative" } }
 $failed = $Check -and $unformatted.Count -gt 0
 
+# taplo takes the files by name: its own search also reads ignored directories.
+$toml = @(& git -C $root ls-files --cached --others --exclude-standard -- '*.toml' | Where-Object { Test-Path -LiteralPath (Join-Path $root $_) })
+if ($LASTEXITCODE -ne 0) { throw "git ls-files failed with exit code $LASTEXITCODE." }
+if ($toml.Count -eq 0) { throw 'No TOML file: taplo would check nothing.' }
+
 $tools = @{
     rumdl   = @{ $true = @('fmt', '--check', '--no-cache', '.'); $false = @('fmt', '--no-cache', '.') }
     yamlfmt = @{ $true = @('-dstar', '-lint', '**/*.{yml,yaml}'); $false = @('-dstar', '**/*.{yml,yaml}') }
+    taplo   = @{ $true = @('fmt', '--check') + $toml; $false = @('fmt') + $toml }
 }
 
-foreach ($name in @('rumdl', 'yamlfmt')) {
+foreach ($name in @('rumdl', 'yamlfmt', 'taplo')) {
     $tool = & (Join-Path $PSScriptRoot 'get-tool.ps1') $name
     $arguments = $tools[$name][[bool]$Check]
     Push-Location -LiteralPath $root

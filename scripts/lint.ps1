@@ -8,6 +8,9 @@
 
     rumdl checks the Markdown files, with each relative link and each anchor.
     It fetches no external address. actionlint checks the GitHub workflows.
+    yamllint checks each tracked YAML file with .yamllint.yml, and taplo
+    checks each tracked TOML file. yamllint is a Python package: the script
+    stops when the version that scripts/tools.psd1 names is not installed.
 
     Prints each finding, and exits with 1 after a finding.
 .EXAMPLE
@@ -70,7 +73,20 @@ foreach ($name in $files | Where-Object { $_ -match '\.(ps1|psd1)$' }) {
 $findings | ForEach-Object { Write-Host $_ }
 $failed = $findings.Count -gt 0
 
-foreach ($check in @(@('rumdl', 'check', '--no-cache', '.'), @('actionlint'))) {
+$yaml = @($files | Where-Object { $_ -match '\.ya?ml$' })
+$toml = @($files | Where-Object { $_ -match '\.toml$' })
+if ($yaml.Count -eq 0 -or $toml.Count -eq 0) { throw 'No YAML file or no TOML file: a tool would check nothing.' }
+
+# yamllint has no program for Windows. Run the pinned version of the Python package.
+$wanted = (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'tools.psd1'))['yamllint']['Version']
+if (-not (Get-Command -Name 'python' -CommandType Application -ErrorAction SilentlyContinue)) { throw "Python is not on PATH. yamllint $wanted needs it." }
+$installed = "$(& python -m yamllint --version 2>&1)"
+if ($installed -notmatch "\b$([regex]::Escape($wanted))$") { throw "yamllint $wanted is not installed. Run: python -m pip install yamllint==$wanted" }
+Push-Location -LiteralPath $root
+try { & python -m yamllint --strict @yaml } finally { Pop-Location }
+if ($LASTEXITCODE -ne 0) { $failed = $true }
+
+foreach ($check in @(@('rumdl', 'check', '--no-cache', '.'), @('actionlint'), (@('taplo', 'lint') + $toml))) {
     $tool = & (Join-Path $PSScriptRoot 'get-tool.ps1') $check[0]
     $arguments = @($check | Select-Object -Skip 1)
     Push-Location -LiteralPath $root
