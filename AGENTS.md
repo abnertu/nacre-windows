@@ -146,7 +146,10 @@ Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi s
 - Record intent in `pending.json` before a mutation. Clear it only after success.
 - Change the state directory only under `Invoke-VitraLocked` with the kind `state`, and write its records with `Write-VitraRecord`. Otherwise a second run or a crash can damage them.
 - Never run `docs/assets/demo/record.ps1` on a workstation. It installs packages and writes home files. Use `record-in-sandbox.ps1`.
-- Make a disabled declaration withdraw management only. Keep installed packages and module versions. Delete only staging directories owned by Vitra.
+- Never remove a package or a module version for a withdrawn declaration. A Windows uninstaller can delete user data, open a window or need a restart.
+- Delete a withdrawn home file or Development link only while the host has it as Vitra made it. Show it in `plan` first. Keep a changed one, and print a line for it.
+- Delete only the declared target of a withdrawal. Never delete a directory, and never delete through a link.
+- Delete staging directories owned by Vitra.
 - Never capture host state into a machine repository automatically.
 - Limit execution policy changes to `CurrentUser` for an installed edition with managed modules and an effective local `Restricted` policy.
 - Get the user's go-ahead before you deploy, install packages or change the live environment.

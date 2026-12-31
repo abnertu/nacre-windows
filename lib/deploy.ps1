@@ -73,7 +73,7 @@ function Get-VitraTargetState {
 
 # Report each source target that switch cannot converge safely.
 function Get-VitraSourceIssues {
-    param($Build)
+    param($Build, [string[]]$WithdrawnLinks = @())
     $issues = @()
 
     # An archive applied through a junction would replace the worktree,
@@ -81,7 +81,7 @@ function Get-VitraSourceIssues {
     foreach ($name in (Get-VitraSortedKeys $Build.Archives)) {
         $state = Get-VitraTargetState -Target $Build.Archives[$name]
 
-        if ($state.State -eq 'other-link') {
+        if ($state.State -eq 'other-link' -and $WithdrawnLinks -notcontains $state.Full) {
             $issues += "$name`: '$($state.Full)' is a link to '$($state.LinkTarget)'. Remove the link, then switch again."
         }
     }
@@ -94,6 +94,8 @@ function Get-VitraSourceIssues {
         }
 
         $state = Get-VitraTargetState -Target $link.Target -Path $link.Path
+        # The withdrawal removes the link to the earlier path first.
+        if ($WithdrawnLinks -contains $state.Full) { continue }
 
         switch ($state.State) {
             'directory' { $issues += "$name`: '$($state.Full)' exists. Move it away, then switch again to link '$($link.Path)'." }
@@ -238,7 +240,16 @@ function Show-VitraPlan {
         Add-VitraChange $plan $kind "User PATH entry '$directory'"
     }
 
-    foreach ($issue in (Get-VitraSourceIssues $build)) { Add-VitraChange $plan '!' $issue }
+    $withdrawals = Get-VitraWithdrawals $build
+    foreach ($note in $withdrawals.Notes) { Add-VitraChange $plan '-' $note }
+
+    foreach ($entry in $withdrawals.Entries) {
+        $kind = '-'
+        if ($entry.Delete) { $kind = '~' }
+        Add-VitraChange $plan $kind $entry.Text
+    }
+
+    foreach ($issue in (Get-VitraSourceIssues -Build $build -WithdrawnLinks (Get-VitraWithdrawnLinks $withdrawals))) { Add-VitraChange $plan '!' $issue }
 
     $modules = Get-VitraModuleState $build
     foreach ($issue in $modules.Blocking) { Add-VitraChange $plan '!' $issue }
@@ -259,8 +270,8 @@ function Show-VitraPlan {
     foreach ($name in (Get-VitraSortedKeys $build.Links)) {
         $link = $build.Links[$name]
         $state = Get-VitraTargetState -Target $link.Target -Path $link.Path
-        # Each other state is a source issue above.
-        if ($state.State -eq 'missing') { Add-VitraChange $plan '+' "link $name`: '$($state.Full)' -> '$($link.Path)'" }
+        # Each other state is a source issue or a withdrawal above.
+        if ($state.State -eq 'missing' -or (Get-VitraWithdrawnLinks $withdrawals) -contains $state.Full) { Add-VitraChange $plan '+' "link $name`: '$($state.Full)' -> '$($link.Path)'" }
         if ($state.State -eq 'linked') { Add-VitraChange $plan '=' "link $name`: '$($state.Full)' -> '$($link.Path)'" }
     }
 
@@ -281,8 +292,8 @@ function Show-VitraPlan {
 }
 
 function Assert-VitraSwitchPreflight {
-    param($Build, $ModuleState)
-    $issues = (Get-VitraSourceIssues $Build) + $ModuleState.Blocking
+    param($Build, $ModuleState, $Withdrawals)
+    $issues = (Get-VitraSourceIssues -Build $Build -WithdrawnLinks (Get-VitraWithdrawnLinks $Withdrawals)) + $ModuleState.Blocking
     $configHome = Get-VitraConfigHomeState $Build.Config
     if ($configHome.State -eq 'different') { $issues += "XDG_CONFIG_HOME is '$($configHome.Effective)', not '$($configHome.Desired)'. Change ConfigHome or the variable." }
     $issues += @(Get-VitraModulePolicyChanges $Build | Where-Object { $_.Blocking } | ForEach-Object { $_.Message })
@@ -311,10 +322,11 @@ function Invoke-VitraSwitch {
 function Invoke-VitraConvergence {
     param($Build, [string]$Revision, [switch]$Update, [switch]$Yes)
     $moduleState = Get-VitraModuleState $build
-    Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState
+    $withdrawals = Get-VitraWithdrawals $build
+    Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState -Withdrawals $withdrawals
 
     if (-not $moduleState.Documents) {
-        Invoke-VitraDeployment -Build $build -ModuleState $moduleState -Revision $revision -Update:$Update -Yes:$Yes
+        Invoke-VitraDeployment -Build $build -ModuleState $moduleState -Withdrawals $withdrawals -Revision $revision -Update:$Update -Yes:$Yes
         return
     }
 
@@ -324,18 +336,18 @@ function Invoke-VitraConvergence {
 
     Invoke-VitraLocked -MutexKind 'modules' -MutexPath $documents -MutexBody {
         $moduleState = Get-VitraModuleState $build
-        Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState
+        Assert-VitraSwitchPreflight -Build $build -ModuleState $moduleState -Withdrawals $withdrawals
 
         if (-not [string]::Equals($moduleState.Documents.TrimEnd('\'), $documents, [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Switch changed nothing: the Documents directory changed during preflight. Run switch again.'
         }
 
-        Invoke-VitraDeployment -Build $build -ModuleState $moduleState -Revision $revision -Update:$Update -Yes:$Yes
+        Invoke-VitraDeployment -Build $build -ModuleState $moduleState -Withdrawals $withdrawals -Revision $revision -Update:$Update -Yes:$Yes
     }
 }
 
 function Invoke-VitraDeployment {
-    param($Build, $ModuleState, [string]$Revision, [switch]$Update, [switch]$Yes)
+    param($Build, $ModuleState, $Withdrawals, [string]$Revision, [switch]$Update, [switch]$Yes)
     $state = Get-VitraStateRoot
     $pending = Join-Path $state 'pending.json'
     # Record the intent before a mutation; clear it after success.
@@ -363,7 +375,17 @@ function Invoke-VitraDeployment {
     Set-VitraModulePolicies $build
     Install-VitraModules $ModuleState
     Write-VitraHeading 'Home files'
+
+    # After the package stage: a declined WinGet agreement then deleted nothing.
+    if ($Withdrawals) {
+        Invoke-VitraWithdrawal $Withdrawals
+        # A link that is still there would lead the archive into a worktree.
+        $issues = Get-VitraSourceIssues $build
+        if ($issues.Count -gt 0) { throw ("Switch stopped after the withdrawal:" + [Environment]::NewLine + '  ' + ($issues -join ([Environment]::NewLine + '  '))) }
+    }
+
     Set-VitraSourceLinks $build
+    Restore-VitraWithdrawn $build
     $apply = @('apply') + (Get-VitraChezmoiArguments $build.Path)
     # Interactive apply asks before it replaces a file that differs.
     if (-not $Yes) { $apply += '--interactive' }

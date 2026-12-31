@@ -96,7 +96,8 @@ function Invoke-VitraGenerations {
 # Load an artifact as Invoke-VitraBuild returns it, after a check of each file
 # against the receipt, and of the receipt against the identifier.
 function Read-VitraArtifact {
-    param([string]$Id)
+    # -ReceiptOnly checks the receipt against its Id and reads no other file.
+    param([string]$Id, [switch]$ReceiptOnly)
     $path = Join-Path (Join-Path (Get-VitraStateRoot) 'builds') $Id
     $receiptPath = Join-Path $path 'receipt.json'
     if ($Id -notmatch '^[0-9a-f]{32}\z' -or -not (Test-Path -LiteralPath $receiptPath)) { throw "The artifact '$path' does not exist." }
@@ -113,14 +114,14 @@ function Read-VitraArtifact {
     foreach ($file in $receipt['Files']) { $expected["home/$($file['Path'])"] = $file['Sha256'] }
     foreach ($name in $receipt['Documents'].Keys) { $expected[$name] = $receipt['Documents'][$name] }
 
-    foreach ($item in Get-ChildItem -LiteralPath $path -Recurse -File -Force) {
+    foreach ($item in @(if (-not $ReceiptOnly) { Get-ChildItem -LiteralPath $path -Recurse -File -Force })) {
         $name = Get-VitraRelativePath -Root $path -Path $item.FullName
         if ($name -eq 'receipt.json') { continue }
         if (-not $expected.ContainsKey($name) -or (Get-VitraFileSha256 $item.FullName) -ne $expected[$name]) { throw "The artifact '$path' changed: $name." }
         $expected.Remove($name)
     }
 
-    if ($expected.Count -gt 0) { throw "The artifact '$path' changed: $((Get-VitraSortedKeys $expected) -join ', ') is missing." }
+    if (-not $ReceiptOnly -and $expected.Count -gt 0) { throw "The artifact '$path' changed: $((Get-VitraSortedKeys $expected) -join ', ') is missing." }
     $config = $receipt['Configuration']
     $targets = Get-VitraSourceTargets $config
     $links = @{}
@@ -130,14 +131,6 @@ function Read-VitraArtifact {
     foreach ($name in $targets.Keys) { if (-not $links.ContainsKey($name)) { $archives[$name] = $targets[$name] } }
 
     return @{ Id = $Id; Path = $path; Receipt = $receipt; Config = $config; Targets = $targets; Archives = $archives; Links = $links; Tools = $receipt['Tools']; Modules = $receipt['Modules'] }
-}
-
-# The home files, tools and source directories of an artifact.
-function Get-VitraHomeTargets {
-    param($Build)
-    $Build.Receipt['Files'] | ForEach-Object { $_['Target'] }
-    $Build.Tools.Values | ForEach-Object { $_['Target'] }
-    $Build.Targets.Values
 }
 
 function Invoke-VitraRollback {
@@ -161,18 +154,6 @@ function Invoke-VitraRollback {
         if ($target.Id -eq $newest.Id) { $target = $newest }
         $build = Read-VitraArtifact $target.Id
         Write-VitraHeading "Roll back to generation $($target.Number) of $(Format-VitraTime $target.Switched): $($build.Path)"
-
-        try {
-            $declared = @(Get-VitraHomeTargets $build)
-            $replaced = @($newest.Id)
-            # A failed switch can have applied its artifact in part.
-            $pending = Join-Path (Get-VitraStateRoot) 'pending.json'
-            if (Test-Path -LiteralPath $pending) { $replaced += (Read-VitraJson $pending)['Id'] }
-            $names = @($replaced | ForEach-Object { Get-VitraHomeTargets (Read-VitraArtifact $_) } | Where-Object { $declared -notcontains $_ } | Sort-Object -Unique)
-            foreach ($name in $names) { Write-VitraLine -Text "Not in generation $($target.Number), but a rollback deletes nothing: ~/$name" -Style Attention }
-        } catch {
-            Write-Warning "The files that stay are unknown: $($_.Exception.Message)"
-        }
 
         Invoke-VitraConvergence -Build $build -Revision $target.Revision -Yes:$Yes
     }

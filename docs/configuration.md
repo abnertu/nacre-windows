@@ -25,7 +25,7 @@ Packages = @{
 }
 ```
 
-- A withdrawal ends the management only. The program stays installed.
+- The withdrawal of a package ends the management only. The program stays installed.
 - Withdraw a package that another installer owns, such as scoop or the installer of the vendor. WinGet does not always find that copy, and then installs a second one.
 - Some installers ask for elevation, such as those of 7-Zip, mpv and Tailscale.
 - `LizardByte.Sunshine` and `Tailscale.Tailscale` install a service. Withdraw them on a machine that does not need one.

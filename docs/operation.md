@@ -55,13 +55,26 @@ An outdated package is no problem, because only `upgrade system` acts on it. `pa
 
 WinGet does not list each program and cannot read each version. An unknown version shows as `unknown`.
 
+## Withdraw a home file or a link
+
+`switch` and `rollback` delete what Vitra made and the declaration no longer holds:
+
+- A home file of `files/` or of the core, when its content is still the one that the last switch applied.
+- A Development link, when it still points at the declared worktree. The worktree stays.
+
+`plan` shows each one first, with `withdrawn`. A file that you edited stays, and `plan` and `switch` print a line for it. Delete it yourself.
+Vitra deletes no directory, and no file below a link.
+When the artifact of the last switch is gone, Vitra keeps each file that only that artifact declared, and says so.
+A later `switch` or `rollback` to a declaration with the file writes it again.
+A package, a module version, a tool and a source directory stay after a withdrawal. `uninstall` deletes none of them.
+
 ## Return to an earlier state
 
 Each completed switch to another artifact is a generation. `generations` lists them.
 `rollback` applies the artifact of an earlier generation again, and that becomes the newest generation:
 
 - It installs missing packages and corrects pinned versions. It downgrades no other package, because WinGet keeps no earlier version.
-- It keeps each home file, tool and source directory that the earlier generation does not declare, and names it.
+- It withdraws as `switch` does: see [Withdraw a home file or a link](#withdraw-a-home-file-or-a-link). It keeps each tool and each source directory.
 - It stops before the first change when a file of the artifact changed.
 - With the number of the newest generation, it applies that artifact again after a failed switch.
 
@@ -134,7 +147,7 @@ A failed switch leaves `pending.json` in place. The next complete switch removes
 ## Differences from Forma
 
 - `switch` installs missing packages. In Forma, only `upgrade system` installs packages.
-- `rollback` does not downgrade packages without a declared `Version`, and removes no home file.
+- `rollback` does not downgrade packages without a declared `Version`.
 - `changes` compares the installed packages before and after WinGet DSC, because WinGet has no transaction log.
 - `uninstall` without `-Yes` only shows its result.
 - `forget` does not exist. It removes one item from the receipt of Forma, and Vitra keeps no such receipt for each item.

@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `plan`, `switch` and `upgrade` print the artifact path only with `-Verbose`, or when the command fails.
 - `plan` prints one line with a marker for each change: `+` adds, `~` changes, `!` stops `switch`, and `-` is a note. Each home file and each source archive has a line. The sentences `Switch sets`, `Switch adds`, `Switch installs` and `Switch stops:` are gone.
 - **Breaking:** `plan` exits with 1 when it has a `!` line. It exited with 0. `upgrade self` then stops after the plan and does not ask.
+- **Breaking:** `switch` and `rollback` delete a home file and a Development link that the last switch made and that the declaration no longer holds. They delete it only while the host has it unchanged, and `plan` shows it first. An edited file stays, with a line. Packages, module versions, tools and source directories stay as before. A rollback deleted nothing.
 - The last line of `plan` counts the changes, the unchanged resources and the conflicts, such as `Plan: 3 changes, 41 unchanged.` It replaces `Plan changes nothing.`
 - `plan -Verbose` also lists each resource without a change, with `=`.
 - A failed command prints one line, `vitra:` and its message, to the error stream. It printed the error view of PowerShell, with the source line of the core. With `-Verbose`, the script stack follows.

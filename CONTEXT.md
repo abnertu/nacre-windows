@@ -34,9 +34,10 @@ Each target has one owner: the core, the machine, a source or a tool. A conflict
 5. Query WinGet, and configure only the packages that differ. When a query fails twice, configure every package. Record each version that changed in `changes\<time>.json`.
 6. Add `~/.local/bin` to the User PATH. Add new persistent PATH entries to the process.
 7. Remove stale module staging directories. Install missing module versions.
-8. Make the Development junctions. Then apply the chezmoi source.
-9. Link the Herdr plugins. Keep a disabled plugin disabled.
-10. Write the generation and `current.json`. Remove `pending.json`.
+8. Withdraw: delete each home file and each Development link of the last switch that the artifact no longer declares, while the host has it unchanged. `withdrawn.json` holds the intent first. Check the source targets again.
+9. Make the Development junctions. Write each home file again that a withdrawal deleted and that the artifact declares. Then apply the chezmoi source.
+10. Link the Herdr plugins. Keep a disabled plugin disabled.
+11. Write the generation and `current.json`. Remove `pending.json`.
 
 `switch`, `rollback` and `uninstall -Yes` hold one lock of the state directory from start to end. A second run waits.
 Each record replaces its file in one step, so a crash leaves the earlier record.

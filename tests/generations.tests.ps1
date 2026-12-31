@@ -80,13 +80,17 @@ Test 'rollback applies an earlier artifact as the newest generation' {
     Set-TestFile (Join-Path $root 'machine\files\.config\extra.txt') "x`n"
     Invoke-TestGenerations -Root $root -Contents 'b' | Out-Null
     [IO.File]::WriteAllText((Join-Path $root 'log.txt'), '')
+    # The fake chezmoi writes no file, so the test writes what generation 3 applied.
+    $extra = Join-Path $root 'home\.config\extra.txt'
+    Set-TestFile $extra "x`n"
 
     $result = Invoke-Vitra -Root $root -Arguments @('rollback', '1') -Environment @{ VITRA_FAKE_WINGET_EXPORT = (New-TestInstalledExport -Root $root -Without 'Fixture.Missing') }
     Assert-Success $result
     Assert-Match $result.Log "chezmoi apply --source \S*$($ids[0])\\home .*--interactive"
     Assert-True ((Get-TestConfiguredIds $root) -eq 'Fixture.Missing') 'Rollback did not install the missing package alone.'
-    Assert-Match $result.Output '(?m)deletes nothing: ~/\.config/extra\.txt'
-    Assert-NoMatch $result.Output 'deletes nothing: ~/\.vimrc'
+    Assert-Match $result.Output '(?m)^Deleted ~/\.config/extra\.txt'
+    Assert-True (-not (Test-Path -LiteralPath $extra)) 'The rollback kept a file that generation 1 does not declare.'
+    Assert-NoMatch $result.Output '(Deleted|Kept)[^\n]*\.vimrc'
     Assert-True ((Get-TestGenerationMarks $root) -ceq ' 1, 2, 3,*4') 'Rollback did not add a generation.'
     Assert-Match (Invoke-Vitra -Root $root -Arguments @('status')).Output 'from 0123456789ab, generation 4'
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth')) 'configuration changed since the last switch'
@@ -108,15 +112,16 @@ Test 'rollback applies an earlier artifact as the newest generation' {
     Set-TestFile (Join-Path $root 'machine\files\.config\failed.txt') 'x'
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment @{ VITRA_FAKE_CHEZMOI_EXIT = '1' }) 'exit code 1'
     Remove-Item -LiteralPath (Join-Path $root 'machine\files\.config\failed.txt')
+    Set-TestFile (Join-Path $root 'home\.config\failed.txt') 'x'
     $result = Invoke-Vitra -Root $root -Arguments @('rollback', '5', '-Yes')
     Assert-Success $result
-    Assert-Match $result.Output '(?m)deletes nothing: ~/\.config/failed\.txt'
+    Assert-Match $result.Output '(?m)^Deleted ~/\.config/failed\.txt'
 
     # The replaced artifact is gone.
     Remove-Item -LiteralPath (Join-Path $root "state\builds\$((ConvertFrom-Json (Read-TestText (Join-Path $root 'state\current.json'))).Id)") -Recurse
     $result = Invoke-Vitra -Root $root -Arguments @('rollback', '-Yes')
     Assert-Success $result
-    Assert-Match $result.Output 'files that stay are unknown'
+    Assert-Match $result.Output 'an earlier artifact cannot be read'
     Invoke-TestGenerations -Root $root -Contents 'b' | Out-Null
     Assert-True ((Get-TestGenerationMarks $root) -ceq ' 1, 2, 3, 4, 5, 6,*7') 'A switch did not return to the declaration.'
 }

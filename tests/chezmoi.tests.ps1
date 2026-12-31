@@ -35,3 +35,21 @@ Test 'plan and switch agree with the pinned chezmoi about each home file' {
     Assert-Match $plan.Output '(?m)^~ home file ~/\.vimrc \(edited on this host since the last apply\)\r?$'
     Assert-Match $plan.Output '(?m)^Plan: 1 change, '
 }
+
+Test 'a rollback brings back a home file that a switch deleted' {
+    $machine = New-TestChezmoiMachine -HomeFiles @{ '.vimrc' = "set number`n"; '.config\fixture\gone.txt' = "a`n" }
+    $root = $machine.Root
+    $gone = Join-Path $root 'home\.config\fixture\gone.txt'
+    Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment)
+    Remove-Item -LiteralPath (Join-Path $root 'machine\files\.config\fixture\gone.txt')
+
+    $result = Invoke-Vitra -Root $root -Arguments @('switch', '-Yes') -Environment $machine.Environment
+    Assert-Success $result
+    Assert-Match $result.Output '(?m)^Deleted ~/\.config/fixture/gone\.txt'
+    Assert-True (-not (Test-Path -LiteralPath $gone)) 'Switch kept the withdrawn file.'
+
+    # chezmoi still knows the file. Without a terminal it would stop and ask.
+    $result = Invoke-Vitra -Root $root -Arguments @('rollback', '1', '-Yes') -Environment $machine.Environment
+    Assert-Success $result
+    Assert-True ((Test-Path -LiteralPath $gone) -and (Read-TestText $gone) -ceq "a`n") 'The rollback did not bring the file back.'
+}

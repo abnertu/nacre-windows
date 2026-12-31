@@ -19,7 +19,7 @@ Deployment
                          -Rev <ref> pins a source to a commit or a tool to a release tag
                          -Version <version> pins a module to a Gallery version
   rollback [<n>] [-Yes]  switch to generation n, by default the one before the newest
-                         downgrades no package without Version, removes no file
+                         downgrades no package without Version
   uninstall [-Yes]       stop managing this host; keeps packages and home files
                          without -Yes, only show what goes and what stays
 
