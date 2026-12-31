@@ -42,6 +42,8 @@
     -Verbose makes plan, switch and upgrade print the artifact path. A failure
     of these commands prints it too. In plan, -Verbose also lists each
     resource without a change, with =.
+    A failed command prints one line, vitra: and the message, to the error
+    stream, and exits with 1. With -Verbose, the script stack follows.
     A line has a color only on a terminal. NO_COLOR, CI and TERM=dumb turn
     the colors off.
     -OverrideCore runs a local core checkout instead of the pinned core.
@@ -78,69 +80,78 @@ $ErrorActionPreference = 'Stop'
 # draws its own progress.
 $ProgressPreference = 'SilentlyContinue'
 
-$coreRoot = $PSScriptRoot
-$commands = @('plan', 'switch', 'upgrade', 'lock', 'status', 'checkhealth', 'packages', 'changes', 'generations', 'rollback', 'uninstall', 'build', 'version', 'help')
+try {
+    $coreRoot = $PSScriptRoot
+    $commands = @('plan', 'switch', 'upgrade', 'lock', 'status', 'checkhealth', 'packages', 'changes', 'generations', 'rollback', 'uninstall', 'build', 'version', 'help')
 
-foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
-if ($Command -eq 'doctor') { throw "'doctor' was renamed to 'checkhealth'." }
-if ($commands -notcontains $Command) { throw "Unknown command '$Command'. Commands: $($commands -join ', ')." }
+    if ($Command -eq 'doctor') { throw "'doctor' was renamed to 'checkhealth'." }
+    if ($commands -notcontains $Command) { throw "Unknown command '$Command'. Commands: $($commands -join ', ')." }
 
-# An option that a command ignores would hide a mistake.
-$optionCommands = [ordered]@{
-    Yes     = @('switch', 'upgrade', 'rollback', 'uninstall')
-    Json    = @('packages')
-    Rev     = @('lock')
-    Version = @('lock')
-}
-
-foreach ($option in $optionCommands.Keys) {
-    if ($PSBoundParameters[$option] -and $optionCommands[$option] -notcontains $Command) {
-        throw "Usage: '$Command' takes no -$option. It applies only to $($optionCommands[$option] -join ', ')."
+    # An option that a command ignores would hide a mistake.
+    $optionCommands = [ordered]@{
+        Yes     = @('switch', 'upgrade', 'rollback', 'uninstall')
+        Json    = @('packages')
+        Rev     = @('lock')
+        Version = @('lock')
     }
-}
 
-if ($Command -eq 'help') {
-    Write-Output (Get-VitraHelpText $PSCommandPath)
-    return
-}
-
-if ($Command -eq 'version') {
-    Write-Output (Get-VitraCoreVersion $coreRoot)
-    return
-}
-
-$machineRoot = (Resolve-Path -LiteralPath $Machine).Path
-
-if ($Command -eq 'upgrade' -and ($Names.Count -ne 1 -or $Names[0] -ne 'system')) {
-    throw "Usage: upgrade system. The machine wrapper runs upgrade self."
-}
-
-if ($Names.Count -gt 0 -and $Command -notin @('lock', 'upgrade', 'rollback', 'changes')) {
-    throw "'$Command' takes no names: $($Names -join ' ')."
-}
-
-switch ($Command) {
-    'build' {
-        $build = Invoke-VitraBuild -CoreRoot $coreRoot -MachineRoot $machineRoot
-        Write-Output $build.Path
+    foreach ($option in $optionCommands.Keys) {
+        if ($PSBoundParameters[$option] -and $optionCommands[$option] -notcontains $Command) {
+            throw "Usage: '$Command' takes no -$option. It applies only to $($optionCommands[$option] -join ', ')."
+        }
     }
-    'plan' { Invoke-VitraPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
-    'switch' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
-    'upgrade' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
-    'status' { Invoke-VitraStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }
-    'checkhealth' { if (Invoke-VitraCheckhealth -CoreRoot $coreRoot -MachineRoot $machineRoot) { exit 1 } }
-    'packages' { Invoke-VitraPackages -CoreRoot $coreRoot -MachineRoot $machineRoot -Json:$Json }
-    'changes' { Invoke-VitraChanges -Names $Names }
-    'uninstall' { Invoke-VitraUninstall -Yes:$Yes }
-    'generations' { Invoke-VitraGenerations }
-    'rollback' { Invoke-VitraRollback -Names $Names -Yes:$Yes }
-    'lock' {
-        $config = Resolve-VitraConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
 
-        Lock-VitraPins -Config $config -LockPath (Join-Path $machineRoot $script:VitraMachineLockName) `
-            -LowerLockPaths @(Join-Path $coreRoot 'sources.lock.json') -Names $Names -Rev $Rev -Version $Version
+    if ($Command -eq 'help') {
+        Write-Output (Get-VitraHelpText $PSCommandPath)
+        return
     }
+
+    if ($Command -eq 'version') {
+        Write-Output (Get-VitraCoreVersion $coreRoot)
+        return
+    }
+
+    $machineRoot = (Resolve-Path -LiteralPath $Machine).Path
+
+    if ($Command -eq 'upgrade' -and ($Names.Count -ne 1 -or $Names[0] -ne 'system')) {
+        throw "Usage: upgrade system. The machine wrapper runs upgrade self."
+    }
+
+    if ($Names.Count -gt 0 -and $Command -notin @('lock', 'upgrade', 'rollback', 'changes')) {
+        throw "'$Command' takes no names: $($Names -join ' ')."
+    }
+
+    switch ($Command) {
+        'build' {
+            $build = Invoke-VitraBuild -CoreRoot $coreRoot -MachineRoot $machineRoot
+            Write-Output $build.Path
+        }
+        'plan' { Invoke-VitraPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
+        'switch' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
+        'upgrade' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
+        'status' { Invoke-VitraStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }
+        'checkhealth' { if (Invoke-VitraCheckhealth -CoreRoot $coreRoot -MachineRoot $machineRoot) { exit 1 } }
+        'packages' { Invoke-VitraPackages -CoreRoot $coreRoot -MachineRoot $machineRoot -Json:$Json }
+        'changes' { Invoke-VitraChanges -Names $Names }
+        'uninstall' { Invoke-VitraUninstall -Yes:$Yes }
+        'generations' { Invoke-VitraGenerations }
+        'rollback' { Invoke-VitraRollback -Names $Names -Yes:$Yes }
+        'lock' {
+            $config = Resolve-VitraConfiguration -CoreRoot $coreRoot -MachineRoot $machineRoot
+
+            Lock-VitraPins -Config $config -LockPath (Join-Path $machineRoot $script:VitraMachineLockName) `
+                -LowerLockPaths @(Join-Path $coreRoot 'sources.lock.json') -Names $Names -Rev $Rev -Version $Version
+        }
+    }
+} catch {
+    # One line for the operator, not the error view of PowerShell with its
+    # source line. A failure before lib/output.ps1 loads has no function yet.
+    $text = "vitra: $($_.Exception.Message)"
+    if ($VerbosePreference -eq 'Continue') { $text += [Environment]::NewLine + $_.ScriptStackTrace }
+    if (Get-Command -Name Write-VitraError -ErrorAction SilentlyContinue) { Write-VitraError $text } else { [Console]::Error.WriteLine($text) }
+    exit 1
 }
 
 # A tolerated native failure, such as a drift test, must not become the exit code.

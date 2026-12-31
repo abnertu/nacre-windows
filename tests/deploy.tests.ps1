@@ -175,6 +175,26 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'
 }
 
+Test 'a failed command prints one line with its message, and the stack only with -Verbose' {
+    $root = New-TestMachine -WithoutRoleModules -Settings "    Packages = @{ 'Fixture.Odd' = @{ Version = 2 } }"
+    # The error view of PowerShell names the file and the line of the throw.
+    $position = '(vitra-core|configuration)\.ps1:(line)?\d'
+
+    foreach ($arguments in @('frobnicate'), @('build')) {
+        $result = Invoke-Vitra -Root $root -Arguments $arguments
+        Assert-True ($result.ExitCode -eq 1) "'$arguments' exits with $($result.ExitCode)."
+        $flat = $result.Output -replace '\s+', ''
+        Assert-Match $flat 'vitra:(Unknowncommand|Invalidconfiguration|.*Versionmustbeastring)'
+        Assert-NoMatch $flat $position "from '$arguments'"
+    }
+
+    $verbose = (Invoke-Vitra -Root $root -Arguments @('frobnicate', '-Verbose')).Output -replace '\s+', ''
+    Assert-Match $verbose $position 'with -Verbose'
+    # The text of a command that prints to the output stays free of the error.
+    $json = & $script:Shell -NoProfile -NonInteractive -File (Join-Path $script:CoreRoot 'vitra-core.ps1') frobnicate 2>$null
+    Assert-True (-not $json) "The output holds the error: $json"
+}
+
 Test 'plan marks each change, lists an unchanged resource only with -Verbose and ends with the counts' {
     $root = New-TestMachine -WithoutRoleModules -Settings "    Role = 'minimal'`n    Packages = @{ 'Fixture.Missing' = `$true }" -HomeFiles @{ '.vimrc' = "set number`n"; '.config\fixture\new.toml' = "a = 1`n" }
     $status = Join-Path $root 'status.txt'

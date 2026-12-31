@@ -24,14 +24,19 @@ $script:VitraStyles = @{
 # marker carries the meaning, so a line without a color says the same.
 $script:VitraMarkers = @{ '+' = 'Good'; '~' = 'Waits'; '-' = 'Attention'; '!' = 'Error'; '=' = 'Quiet' }
 
-function Test-VitraTerminal { return -not [Console]::IsOutputRedirected }
+function Test-VitraTerminal {
+    param([switch]$ErrorStream)
+    if ($ErrorStream) { return -not [Console]::IsErrorRedirected }
+    return -not [Console]::IsOutputRedirected
+}
 
 # Whether a line takes a color: on a terminal, with a TERM that is not dumb,
 # and without a NO_COLOR or a CI that has a value. A Windows console sets no
 # TERM, so a missing TERM turns no color off. An empty NO_COLOR turns none off
 # either: .NET 9 stores a variable that PowerShell clears with $null as empty.
 function Test-VitraDecorated {
-    return (Test-VitraTerminal) -and -not $env:NO_COLOR -and -not $env:CI -and $env:TERM -ne 'dumb'
+    param([switch]$ErrorStream)
+    return (Test-VitraTerminal -ErrorStream:$ErrorStream) -and -not $env:NO_COLOR -and -not $env:CI -and $env:TERM -ne 'dumb'
 }
 
 # Print one line: $Text in a style, then $Rest without one. A line without a
@@ -51,6 +56,28 @@ function Write-VitraLine {
         Write-Host $Rest
     } else {
         Write-Host $Text -ForegroundColor $script:VitraStyles[$Style]
+    }
+}
+
+# Print the message of a failure to the error stream, so that the output of a
+# command such as packages -Json holds no error.
+function Write-VitraError {
+    param([string]$Text)
+
+    # A host without a console, such as the ISE or a remote session, shows
+    # nothing that goes to the console streams.
+    if ($Host.Name -ne 'ConsoleHost') {
+        $Host.UI.WriteErrorLine($Text)
+        return
+    }
+
+    $color = Test-VitraDecorated -ErrorStream
+    if ($color) { [Console]::ForegroundColor = $script:VitraStyles['Error'] }
+
+    try {
+        [Console]::Error.WriteLine($Text)
+    } finally {
+        if ($color) { [Console]::ResetColor() }
     }
 }
 

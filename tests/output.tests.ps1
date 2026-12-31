@@ -8,7 +8,7 @@ function Get-TestHostCalls {
     . (Join-Path (Join-Path $script:CoreRoot 'lib') 'output.ps1')
     $calls = [System.Collections.Generic.List[hashtable]]::new()
 
-    function Test-VitraTerminal { return $Terminal }
+    function Test-VitraTerminal { param([switch]$ErrorStream) return $Terminal }
 
     function Write-Host {
         param($Message, $ForegroundColor, [switch]$NoNewline)
