@@ -4,17 +4,9 @@ Set-StrictMode -Version Latest
 # Download a source archive or a release asset from GitHub.
 function Save-VitraGitHubFile {
     param([string]$Uri, [string]$OutFile)
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     # The artifact keeps the real URL; only the request honors the test seam.
     if ($env:VITRA_GITHUB_ARCHIVE) { $Uri = $Uri.Replace('https://github.com', $env:VITRA_GITHUB_ARCHIVE.TrimEnd('/')) }
-    $progress = $ProgressPreference
-    $ProgressPreference = 'SilentlyContinue'
-
-    try {
-        Invoke-WebRequest -UseBasicParsing -Uri $Uri -OutFile $OutFile
-    } finally {
-        $ProgressPreference = $progress
-    }
+    Invoke-VitraWebRequest -Uri $Uri -Headers @{ 'User-Agent' = 'vitra' } -OutFile $OutFile
 }
 
 function Get-VitraArchiveUrl {
@@ -30,14 +22,23 @@ function Get-VitraAssetUrl {
 # Text from the GitHub API, for one media type below application/vnd.github.
 function Read-VitraGitHubApi {
     param([string]$Path, [string]$MediaType)
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $headers = @{ Accept = "application/vnd.github.$MediaType"; 'User-Agent' = 'vitra' }
     $api = 'https://api.github.com'
-    if ($env:VITRA_GITHUB_API) { $api = $env:VITRA_GITHUB_API.TrimEnd('/') }
-    $content = (Invoke-WebRequest -UseBasicParsing -Uri "$api/$Path" -Headers $headers).Content
-    # PowerShell 7 returns bytes for a media type that it does not know.
-    if ($content -is [byte[]]) { $content = [System.Text.Encoding]::UTF8.GetString($content) }
-    return ([string]$content).Trim()
+
+    if ($env:VITRA_GITHUB_API) {
+        $api = $env:VITRA_GITHUB_API.TrimEnd('/')
+    } elseif ($env:GITHUB_TOKEN) {
+        # Without a token, one address has 60 requests an hour, and the runners
+        # of a workflow share addresses. The token goes to GitHub only.
+        $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN"
+    }
+
+    try {
+        return ([string](Invoke-VitraWebRequest -Uri "$api/$Path" -Headers $headers)).Trim()
+    } catch {
+        if ($headers.ContainsKey('Authorization') -and $_.Exception.Message -match 'answered 401') { throw "GitHub refused the token of the variable GITHUB_TOKEN. Renew it, or remove the variable: Vitra needs no token. $($_.Exception.Message)" }
+        throw
+    }
 }
 
 function Resolve-VitraGitHubRelease {

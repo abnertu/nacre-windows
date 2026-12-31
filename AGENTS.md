@@ -12,6 +12,7 @@ Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi s
 - Commit as the plan progresses.
 - Before you push, squash related commits into one commit to keep the history clean.
 - Push only after the user approves that push. A push is public and starts pipelines.
+- Update Lock is the one exception. It commits as `github-actions[bot]`, pushes its branch `update-lock` and opens a pull request without approval. It never pushes to `main`.
 
 ## Releases
 

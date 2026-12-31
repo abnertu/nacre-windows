@@ -73,18 +73,7 @@ function Get-VitraLocalGalleryFiles {
 
 function Invoke-VitraGalleryRequest {
     param([string]$Uri, [string]$OutFile)
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $progress = $ProgressPreference
-    $ProgressPreference = 'SilentlyContinue'
-
-    try {
-        if ($OutFile) { Invoke-WebRequest -UseBasicParsing -Uri $Uri -OutFile $OutFile; return }
-        $content = (Invoke-WebRequest -UseBasicParsing -Uri $Uri).Content
-        if ($content -is [byte[]]) { $content = [System.Text.Encoding]::UTF8.GetString($content) }
-        return [string]$content
-    } finally {
-        $ProgressPreference = $progress
-    }
+    return (Invoke-VitraWebRequest -Uri $Uri -Headers @{ 'User-Agent' = 'vitra' } -OutFile $OutFile)
 }
 
 function Get-VitraGalleryLatestVersion {

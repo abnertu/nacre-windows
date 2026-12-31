@@ -135,6 +135,9 @@ A module name is not a Windows device name, such as `CON`, and not `core`.
 `lock` stops and keeps the lock file when a new pin is outside a dependency range.
 Pin one of the two modules with `-Version`.
 
+Each download has a time limit, and tries again two times after a lost connection or a busy server.
+`lock` asks `api.github.com` without a token, which allows 60 requests an hour for one address. Set `GITHUB_TOKEN` for more. Vitra sends it to `api.github.com` only.
+
 `build` stops for each of these errors:
 
 - An enabled module has no pin.

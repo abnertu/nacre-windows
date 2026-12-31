@@ -4,6 +4,8 @@ on:
   push:
     branches: ['**']
   pull_request:
+  # Update Lock starts it on its branch: a push with GITHUB_TOKEN starts no workflow.
+  workflow_dispatch:
 
 jobs:
   # One job for each part of scripts/check.ps1, so that they run at the same time.

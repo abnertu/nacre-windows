@@ -31,8 +31,8 @@ if (-not (Test-Path -LiteralPath $program)) {
 
     try {
         $archive = Join-Path $temporary 'archive'
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -UseBasicParsing -Uri $pin.Url -OutFile $archive
+        . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\web.ps1')
+        Invoke-VitraWebRequest -Uri $pin.Url -Headers @{ 'User-Agent' = 'vitra' } -OutFile $archive
         $hash = (Get-FileHash -LiteralPath $archive).Hash
         if ($hash -ne $pin.Sha256) { throw "The archive of $Name has the checksum $hash, not the pinned one." }
 

@@ -1,0 +1,77 @@
+name: Update Lock
+
+on:
+  schedule:
+    # Mondays at 05:17 UTC.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+# The job pushes one branch and opens one pull request. It merges and
+# publishes nothing. It changes sources.lock.json only: scripts/tools.psd1 and
+# the demo pins stay by hand.
+# GitHub starts no workflow for a push or a pull request that GITHUB_TOKEN
+# makes. So the job starts Validate on the branch itself, which needs no
+# further secret. The repository setting "Allow GitHub Actions to create and
+# approve pull requests" must be on, or the job fails at gh pr create.
+permissions:
+  contents: write
+  pull-requests: write
+  # To start Validate: a push with GITHUB_TOKEN starts no workflow.
+  actions: write
+
+jobs:
+  open_lock_update:
+    name: Pin Newest Sources and Open Pull Request
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # lib/github.ps1 sends it to api.github.com, for the higher rate limit.
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@v4
+        with:
+          # The whole history: the job compares its branch with main.
+          fetch-depth: 0
+      - name: Pin Newest Sources, Tools and Modules
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/update-lock.ps1
+      - name: Push the Branch and Open the Pull Request
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z $(git status --porcelain -- sources.lock.json) ]]; then
+            echo 'Each pin is the newest one.'
+            exit 0
+          fi
+
+          title='fix(lock): pin the newest sources, tools and modules'
+          bot='41898282+github-actions[bot]@users.noreply.github.com'
+
+          # The branch of an open pull request can hold a commit of a person.
+          # A new run would overwrite it, so it stops and leaves the branch.
+          # Without an open pull request, the branch is a leftover.
+          open=$(gh pr list --head update-lock --state open --json number --jq 'length')
+
+          if [[ $open != 0 ]] && git fetch origin update-lock; then
+            others=$(git log --format='%ae' origin/main..FETCH_HEAD | grep --invert-match --fixed-strings --line-regexp "$bot" || true)
+
+            if [[ -n $others ]]; then
+              echo "::error title=update-lock::the open pull request of update-lock holds a commit that this workflow did not make. Merge or close the pull request, then run Update Lock again."
+              exit 1
+            fi
+          fi
+
+          git switch --create update-lock
+          git -c user.name='github-actions[bot]' -c user.email="$bot" commit --message "$title" -- sources.lock.json
+          git push --force origin update-lock
+
+          if [[ -z $(gh pr list --head update-lock --state open --json number --jq '.[].number') ]]; then
+            gh pr create --head update-lock --base main --title "$title" \
+              --body 'Update Lock made this pull request. It started Validate on the branch by dispatch. Read that result before you merge.'
+          fi
+
+          # A pull request that GITHUB_TOKEN opens starts no workflow, so start Validate here.
+          gh workflow run validate.yml --ref update-lock

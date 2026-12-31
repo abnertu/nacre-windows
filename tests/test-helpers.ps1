@@ -331,7 +331,8 @@ function New-TestModulePackage {
 
 # A local GitHub stand-in on http://localhost:<port>/ in its own runspace.
 # Routes map a request path to a JSON string or to archive bytes; other paths
-# answer 404. Every request path lands in Log.
+# answer 404. Every request path lands in Log, and in Authorized when the
+# request had an Authorization header. @{ Location } redirects.
 function Start-TestWeb {
     param([hashtable]$Routes)
     $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
@@ -342,16 +343,18 @@ function Start-TestWeb {
     $listener.Prefixes.Add("http://localhost:$port/")
     $listener.Start()
     $log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $authorized = [Collections.Concurrent.ConcurrentQueue[string]]::new()
     $shared = [hashtable]::Synchronized($Routes)
     $runner = [PowerShell]::Create()
 
     [void]$runner.AddScript({
-            param($Listener, $Routes, $Log)
+            param($Listener, $Routes, $Log, $Authorized)
 
             while ($Listener.IsListening) {
                 try { $context = $Listener.GetContext() } catch { break }
                 $path = $context.Request.Url.AbsolutePath
                 $Log.Enqueue($path)
+                if ($context.Request.Headers['Authorization']) { $Authorized.Enqueue($path) }
                 $body = $Routes[$path]
                 $response = $context.Response
 
@@ -360,6 +363,29 @@ function Start-TestWeb {
                     $response.StatusCode = 404
                     if ($path -like '/repos/*/commits/*') { $response.StatusCode = 422 }
                     $bytes = [Text.Encoding]::UTF8.GetBytes('{"message":"Not Found"}')
+                } elseif ($body -is [hashtable] -and $body['Times'] -gt 0) {
+                    # @{ Times; Status } answers with the status that many times.
+                    # @{ Times; Stall } sends half of an answer, then nothing for
+                    # that many seconds. After that, Body is the answer.
+                    $body['Times']--
+
+                    if ($body['Stall']) {
+                        $response.ContentLength64 = 2
+                        $response.OutputStream.Write([byte[]](120), 0, 1)
+                        $response.OutputStream.Flush()
+                        Start-Sleep -Seconds $body['Stall']
+                        try { $response.Abort() } catch { }
+                        continue
+                    }
+
+                    $response.StatusCode = $body['Status']
+                    $bytes = [Text.Encoding]::UTF8.GetBytes('{"message":"busy"}')
+                } elseif ($body -is [hashtable] -and $body['Location']) {
+                    $response.StatusCode = 302
+                    if ($body['Location'].Trim()) { $response.RedirectLocation = $body['Location'] }
+                    $bytes = [byte[]]@()
+                } elseif ($body -is [hashtable]) {
+                    $bytes = [Text.Encoding]::UTF8.GetBytes([string]$body['Body'])
                 } elseif ($body -is [byte[]]) {
                     $bytes = $body
                 } else {
@@ -370,7 +396,7 @@ function Start-TestWeb {
                 $response.OutputStream.Write($bytes, 0, $bytes.Length)
                 $response.Close()
             }
-        }).AddArgument($listener).AddArgument($shared).AddArgument($log)
+        }).AddArgument($listener).AddArgument($shared).AddArgument($log).AddArgument($authorized)
 
     $handle = $runner.BeginInvoke()
     $url = "http://localhost:$port"
@@ -379,6 +405,7 @@ function Start-TestWeb {
         Url         = $url
         Routes      = $shared
         Log         = $log
+        Authorized  = $authorized
         Listener    = $listener
         Runner      = $runner
         Handle      = $handle
