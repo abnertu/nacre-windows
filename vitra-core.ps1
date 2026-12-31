@@ -38,6 +38,8 @@
     without a prompt. In upgrade self, it switches without a question.
     In uninstall, it deletes the state of Vitra.
     A command stops at an option that it does not use.
+    -Verbose makes plan, switch and upgrade print the artifact path. A failure
+    of these commands prints it too.
     -OverrideCore runs a local core checkout instead of the pinned core.
 
     The vitra function of the core profile runs the machine's vitra.ps1 from

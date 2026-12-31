@@ -119,10 +119,29 @@ function Set-VitraSourceLinks {
     }
 }
 
+# Run the body for an artifact. Its path is a line only with -Verbose. A
+# failure prints it too, because the files of the artifact show what ran.
+function Invoke-VitraWithArtifact {
+    param($Build, [scriptblock]$Body)
+    $line = "Artifact $($Build.Id): $($Build.Path)"
+    Write-Verbose $line
+
+    try {
+        & $Body
+    } catch {
+        if ($VerbosePreference -ne 'Continue') { Write-Host $line }
+        throw
+    }
+}
+
 function Invoke-VitraPlan {
     param([string]$CoreRoot, [string]$MachineRoot)
     $build = Invoke-VitraBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
-    Write-Host "Artifact $($build.Id): $($build.Path)"
+    Invoke-VitraWithArtifact -Build $build -Body { Show-VitraPlan $build }
+}
+
+function Show-VitraPlan {
+    param($Build)
     $drift = Get-VitraPackageDrift $build.Config
 
     if ($drift.Failure) {
@@ -190,8 +209,10 @@ function Invoke-VitraSwitch {
     # The build is under the lock too, because an uninstall deletes artifacts.
     Invoke-VitraLocked -MutexKind 'state' -MutexPath (Get-VitraStateRoot) -MutexBody {
         $build = Invoke-VitraBuild -CoreRoot $CoreRoot -MachineRoot $MachineRoot
-        Write-Host "Artifact $($build.Id): $($build.Path)"
-        Invoke-VitraConvergence -Build $build -Revision (Get-VitraRevision $MachineRoot) -Update:$Update -Yes:$Yes
+
+        Invoke-VitraWithArtifact -Build $build -Body {
+            Invoke-VitraConvergence -Build $build -Revision (Get-VitraRevision $MachineRoot) -Update:$Update -Yes:$Yes
+        }
     }
 }
 

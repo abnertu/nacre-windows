@@ -10,6 +10,7 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 4. Commit the change.
 
 `plan` shows the home diff only when chezmoi is installed.
+`plan`, `switch` and `upgrade` print the path of the artifact only with `-Verbose`, or when the command fails.
 `switch` also corrects a wrong pinned version. [CONTEXT.md](../CONTEXT.md#deployment-flow) lists each step.
 
 `switch` and `upgrade system` ask WinGet which packages differ, and give only those to WinGet DSC.

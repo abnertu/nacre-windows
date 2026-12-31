@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking:** the environment variables `NACRE_DIR`, `NACRE_REPO` and `NACRE_YES` are now `VITRA_DIR`, `VITRA_REPO` and `VITRA_YES`.
 - **Breaking:** the install script and `upgrade self` without `Core.Ref` follow `main`, not the newest release. `Core.Ref` and `-Ref` also take a tag. `-Release` is gone.
 - **Breaking:** `plan` stops at `-Yes`. It accepted the option for wrappers that cannot run this core.
+- `plan`, `switch` and `upgrade` print the artifact path only with `-Verbose`, or when the command fails.
 
 ## [0.5.0] - 2026-12-30
 

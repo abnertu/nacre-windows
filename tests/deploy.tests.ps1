@@ -175,6 +175,20 @@ Test 'plan reports package drift from winget export and changes nothing' {
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'warn +packages +\+ package Fixture\.Missing'
 }
 
+Test 'plan and switch print the artifact path only with -Verbose or with a failure' {
+    $root = New-TestMachine -WithoutRoleModules
+    # Windows PowerShell wraps a long verbose line before the path.
+    $line = 'Artifact [0-9a-fA-F]+:\s+\S'
+
+    foreach ($command in @('plan'), @('switch', '-Yes')) {
+        $quiet = Invoke-Vitra -Root $root -Arguments $command
+        Assert-Success $quiet
+        Assert-NoMatch $quiet.Output $line "from '$command'"
+        Assert-Match (Invoke-Vitra -Root $root -Arguments ($command + '-Verbose')).Output $line "from '$command -Verbose'"
+        Assert-Failure (Invoke-Vitra -Root $root -Arguments $command -Environment @{ VITRA_FAKE_CHEZMOI_EXIT = '1' }) $line
+    }
+}
+
 Test 'checkhealth reports a configuration that changed after the last switch' {
     $root = New-TestMachine -WithoutRoleModules
     Assert-Success (Invoke-Vitra -Root $root -Arguments @('switch', '-Yes'))
