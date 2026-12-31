@@ -1,5 +1,7 @@
 # AGENTS Instructions
 
+Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi source, and applies them to a Windows machine. Operators run it on their own live machines.
+
 ## Git
 
 - Write commits in [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) format.
@@ -32,22 +34,14 @@
 - Run throwaway tests freely to check your work.
 - Keep throwaway tests out of the repo unless they meet the bar above.
 - Never touch the live home, registry, PATH, packages or `%LOCALAPPDATA%\vitra` in a test. Use temporary roots and fake native commands.
+- Set `VITRA_DIR` or `VITRA_HOME` in a test of the profile function or of `install.ps1`. The test then never reads the live `~/.config/vitra`.
 
 ## Validation
 
 - Load the `code-quality` skill before you change code.
-- After a code change, run the suite under both hosts. Then check the format, the source, the references and whitespace:
-
-  ```powershell
-  pwsh -NoProfile -File tests/run-tests.ps1
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/run-tests.ps1
-  pwsh -NoProfile -File scripts/format.ps1 -Check
-  pwsh -NoProfile -File scripts/lint.ps1
-  pwsh -NoProfile -File scripts/docs.ps1 -Check
-  git diff --check
-  ```
-
-- After a change of Markdown files only, run the last four commands.
+- After a code change, run `pwsh -NoProfile -File scripts/check.ps1`. It runs the suite under both hosts. Then it checks the format, the source, the references and whitespace.
+- After a change of Markdown files only, run `pwsh -NoProfile -File scripts/check.ps1 -Part Source`.
+- Install PSScriptAnalyzer 1.25.0 and the yamllint version of `scripts/tools.psd1` first. A missing program fails the check.
 
 ## CI
 
@@ -82,18 +76,24 @@
 - Update dispatch references, dependencies, release gates, required check contexts and badges together when renaming CI artifacts.
 - Run the checks in a workflow on `pull_request` and on `push` to branches.
 - In a workflow with a `paths` filter, include each local action and each reusable workflow that the workflow uses. A change to one of them then starts the workflow.
-- Run the release in a separate workflow. For now, only `workflow_dispatch` on a version tag starts it. Its tag trigger is a comment in the file.
+- Run the release in a separate workflow.
 - Check out release jobs with `fetch-depth: 0`, so that the ancestry check sees the default branch.
 - Keep release secrets in an environment that allows only the release tags. Protect the tags with a tag ruleset.
 
 ## Docs
 
 - Keep each doc concise and plain. Each sentence must carry information.
-- Write only standing rules in `AGENTS.md`. A standing rule changes how an agent does later, unrelated tasks.
+- Write only general rules in `AGENTS.md`. A general rule changes how an agent does later, unrelated tasks.
 - Record a fact about one place or one failure at its source: a code comment, a test, a commit body, an ADR or an issue.
 - Generate a reference for options, commands and an API from the code. Write Markdown by hand only for content that no declaration holds. A hand-copied table goes stale.
 - Give the reason of a rule in the same list item, when an agent cannot derive it. The reason decides the cases that the rule does not name.
-- Write English docs in US English, to the [ASD-STE100](https://www.asd-ste100.org/) writing rules:
+- Start a section of rules with a lead paragraph only when its rules share one reason or one principle. State it in one to three descriptions.
+- Write no instruction in a lead. Write each rule as a list item, one rule for each item.
+- A lead must decide a case that no item names. Delete a lead for which you can name no such case.
+- State only what a reader can check in the code, a test, a measurement or a source. Describe a planned feature as planned.
+- Leave out praise words, such as `powerful` or `seamless`. Use `all`, `each` and `never` in a claim only when the code enforces it.
+- Use the word that a developer with English as a second language knows. Explain a term of the project once, at its first use.
+- Write English docs in US English. Follow these rules of [ASD-STE100](https://www.asd-ste100.org/), but not its dictionary:
   - Give one instruction in each sentence.
   - Write instructions in the imperative and in the active voice.
   - Use one word for one meaning, and one meaning for one word.
@@ -116,14 +116,13 @@
 
 - Never read or print secrets or mutable application data. Secrets include credentials, private keys, tokens and local identity.
 - Keep them out of Git, artifacts, command arguments, logs and error messages.
-- Use synthetic values in tests and fixtures.
+- Use fake values in tests and fixtures.
 
 ## Code
 
 - Support Windows PowerShell 5.1 and PowerShell 7. A new Windows host has only 5.1.
 - Name files in lowercase kebab-case, such as `run-tests.ps1`. Keep home files under `files/home/` at their target names, and keep reserved tool filenames.
-- The `vitra` profile function and `install.ps1` read the checkout from `VITRA_DIR`. Tests set `VITRA_DIR` or `VITRA_HOME`, so that they never read the live `~/.config/vitra`.
-- Format PowerShell, Markdown and YAML files with `scripts/format.ps1`. It needs PSScriptAnalyzer 1.25.0.
+- Format PowerShell, Markdown, YAML and TOML files with `scripts/format.ps1`. It needs PSScriptAnalyzer 1.25.0.
 - Edit formatter rules in `PSScriptAnalyzerSettings.psd1`, `.rumdl.toml` and `.yamlfmt.yml`. Edit blank-line rules in `scripts/format.ps1`.
 - Pin the programs of the format and lint scripts in `scripts/tools.psd1`.
 - Keep each `.ps1` and `.psd1` file ASCII with LF line endings. Windows PowerShell 5.1 reads a BOM-less script as the ANSI code page.
