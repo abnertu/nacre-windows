@@ -34,6 +34,7 @@ Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi s
 - Run throwaway tests freely to check your work.
 - Keep throwaway tests out of the repo unless they meet the bar above.
 - Never touch the live home, registry, PATH, packages or `%LOCALAPPDATA%\vitra` in a test. Use temporary roots and fake native commands.
+- Run a real program in a test only from a pin in `scripts/tools.psd1`, and only against a temporary root. A fake cannot prove the options and the output of the program.
 - Set `VITRA_DIR` or `VITRA_HOME` in a test of the profile function or of `install.ps1`. The test then never reads the live `~/.config/vitra`.
 
 ## Validation

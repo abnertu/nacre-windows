@@ -276,6 +276,8 @@ function Show-VitraPlan {
     }
 
     Write-VitraPlanSummary $plan
+    # The entry point reads it for the exit status.
+    $script:VitraPlanConflicts = $plan.Conflicts
 }
 
 function Assert-VitraSwitchPreflight {

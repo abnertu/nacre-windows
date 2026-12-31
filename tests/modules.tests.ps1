@@ -334,7 +334,7 @@ Test 'plan and checkhealth report missing modules, blocking issues and advisory 
 
     Remove-Item -LiteralPath (Join-Path $moduleDirectory '1.0\Fixture.psd1')
     $plan = Invoke-Vitra -Root $root -Arguments @('plan') -Environment $environment
-    Assert-Success $plan
+    Assert-True ($plan.ExitCode -eq 1) "A plan with a conflict exits with $($plan.ExitCode)."
     Assert-Match $plan.Output '(?m)^! .*without a regular'
     Assert-Match $plan.Output '1 conflict that stops switch\.'
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('checkhealth') -Environment $environment) 'without a regular'

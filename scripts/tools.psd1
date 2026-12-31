@@ -24,6 +24,14 @@
         Sha256 = '07f80ce5d741eb4b0a9380ac78a19c7cb5bd44e2a9a47a5a04839e3ba54dd463'
     }
 
+    # The home stage. tests/chezmoi.tests.ps1 runs plan and switch with it, so
+    # that one known chezmoi proves the options and the status lines that
+    # Vitra uses. Machines get chezmoi from WinGet, without a pin.
+    chezmoi    = @{
+        Url    = 'https://github.com/twpayne/chezmoi/releases/download/v2.75.1/chezmoi_2.75.1_windows_amd64.zip'
+        Sha256 = 'e13386541e50c863de813816fc94504fecbe3e086bb1fd8c2c6ede2b517bd243'
+    }
+
     # Defects of GitHub workflows.
     actionlint = @{
         Url    = 'https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_amd64.zip'

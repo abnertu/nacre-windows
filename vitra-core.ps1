@@ -7,6 +7,7 @@
     Deployment
       plan                   show what switch would change; changes nothing
                              + adds, ~ changes, ! stops switch, - is a note
+                             exits 1 when a line starts with !
       switch [-Yes]          apply packages, then modules, then home files
                              installs each missing package, upgrades none
       upgrade system [-Yes]  switch, and upgrade each package without Version or Hold
@@ -128,7 +129,11 @@ try {
             $build = Invoke-VitraBuild -CoreRoot $coreRoot -MachineRoot $machineRoot
             Write-Output $build.Path
         }
-        'plan' { Invoke-VitraPlan -CoreRoot $coreRoot -MachineRoot $machineRoot }
+        'plan' {
+            # A return value would capture the diff that chezmoi prints.
+            Invoke-VitraPlan -CoreRoot $coreRoot -MachineRoot $machineRoot
+            if ($script:VitraPlanConflicts -gt 0) { exit 1 }
+        }
         'switch' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Yes:$Yes }
         'upgrade' { Invoke-VitraSwitch -CoreRoot $coreRoot -MachineRoot $machineRoot -Update -Yes:$Yes }
         'status' { Invoke-VitraStatus -CoreRoot $coreRoot -MachineRoot $machineRoot }

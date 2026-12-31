@@ -8,6 +8,7 @@ usage: vitra <command> [arguments] [-OverrideCore <path>]
 Deployment
   plan                   show what switch would change; changes nothing
                          + adds, ~ changes, ! stops switch, - is a note
+                         exits 1 when a line starts with !
   switch [-Yes]          apply packages, then modules, then home files
                          installs each missing package, upgrades none
   upgrade system [-Yes]  switch, and upgrade each package without Version or Hold

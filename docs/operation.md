@@ -11,7 +11,7 @@ The [CLI reference](reference/cli.md) lists each command and option. This guide 
 
 `plan` prints one line for each resource that `switch` would change, and then the home diff of chezmoi. `vitra help` names the markers.
 The last line counts the `+` and `~` lines as changes, and the `=` lines as unchanged.
-`plan` exits with 0 also when it has a `!` line. `switch` then stops before it changes the host.
+`switch` stops at a `!` line before it changes the host. `upgrade self` stops after such a plan and does not ask.
 A source archive is one line, with the number of its entries that differ.
 A home file that you edited on the host has the note `edited on this host since the last apply`.
 `plan` lists and counts home files only when chezmoi is installed.
