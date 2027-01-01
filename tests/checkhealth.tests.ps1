@@ -70,13 +70,6 @@ Test 'checkhealth prints a warn line for a problem and exits 1' {
     Assert-Match $result.Output '(?m)^ok    packages '
 }
 
-Test 'the old names of checkhealth fail with the new name' {
-    $root = New-TestMachine
-    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('doctor')) "'doctor' was renamed to 'checkhealth'"
-    $root = New-TestMachine -Settings "    Doctor = @{ Commands = @{ git = `$true } }"
-    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'Doctor was renamed to Checkhealth'
-}
-
 Test 'the WSL check reports a host that is not ready, only for a package that needs WSL' {
     $config = @{ Packages = @{ 'RedHat.Podman' = @{ Enable = $true }; 'Git.Git' = @{ Enable = $true } } }
     $ready = @{ Version = '2.6.1.0'; Program = $true; Platform = 'enabled' }

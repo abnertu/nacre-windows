@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Breaking:** the project nacre-windows is now Vitra, and the command `nacre` is now `vitra`. No old name works.
+- **Breaking:** the hints for an earlier version are gone. `doctor` and `Settings.Doctor` fail as each unknown name does, and a `home` directory in the machine repository is ignored.
 - **Breaking:** the machine wrapper is `vitra.ps1`, and the machine lock is `vitra.lock.json`. A wrapper `nacre.ps1` cannot run this core.
 - **Breaking:** the default checkout is `~/.config/vitra`, and the state directory is `%LOCALAPPDATA%\vitra`. Move both before the first run, or the host starts without its generations.
 - **Breaking:** the environment variables `NACRE_DIR`, `NACRE_REPO` and `NACRE_YES` are now `VITRA_DIR`, `VITRA_REPO` and `VITRA_YES`.

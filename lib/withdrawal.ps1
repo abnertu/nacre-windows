@@ -98,7 +98,7 @@ function Get-VitraEarlierIds {
     if (Test-Path -LiteralPath $path) {
         $pending = Read-VitraJson $path
         $ids += $pending['Id']
-        if ($pending.ContainsKey('Earlier')) { $ids += @($pending['Earlier']) }
+        $ids += @($pending['Earlier'])
     }
 
     return @($ids | Where-Object { $_ } | Select-Object -Unique)

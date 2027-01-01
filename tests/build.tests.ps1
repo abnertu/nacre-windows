@@ -51,13 +51,9 @@ Test 'target names that look like chezmoi attributes stay literal' {
     }
 }
 
-Test 'chezmoi special files and the old home directory are rejected' {
+Test 'chezmoi special files are rejected' {
     $root = New-TestMachine -HomeFiles @{ '.chezmoiignore' = "x`n" }
     Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) 'chezmoi special files'
-
-    $root = New-TestMachine
-    Set-TestFile (Join-Path $root 'machine\home\dot_vimrc') "x`n"
-    Assert-Failure (Invoke-Vitra -Root $root -Arguments @('build')) "old home file directory.*'files'"
 }
 
 Test 'a home file inside a source directory is rejected' {

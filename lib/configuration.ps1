@@ -145,11 +145,6 @@ function Read-VitraLayer {
     $layer = ConvertTo-VitraNormalLayer $layer
     $errors = New-Object 'System.Collections.Generic.List[string]'
 
-    if ($layer.ContainsKey('Doctor')) {
-        $errors.Add('Settings.Doctor was renamed to Checkhealth.')
-        $layer.Remove('Doctor')
-    }
-
     Test-VitraShape $layer $script:VitraSchema 'Settings' $errors
 
     if ($errors.Count -gt 0) {

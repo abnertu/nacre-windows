@@ -93,7 +93,6 @@ try {
 
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $coreRoot 'lib') -Filter '*.ps1') { . $file.FullName }
 
-    if ($Command -eq 'doctor') { throw "'doctor' was renamed to 'checkhealth'." }
     if ($commands -notcontains $Command) { throw "Unknown command '$Command'. Commands: $($commands -join ', ')." }
 
     # An option that a command ignores would hide a mistake.

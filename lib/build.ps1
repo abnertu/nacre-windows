@@ -84,10 +84,6 @@ function Test-VitraPathWithin {
 function Resolve-VitraHomeFiles {
     param([System.Collections.IDictionary]$Config, [string]$CoreRoot, [string]$MachineRoot, [string[]]$SourceTargets, [string[]]$ToolTargets)
 
-    if (Test-Path -LiteralPath (Join-Path $MachineRoot 'home')) {
-        throw "'$(Join-Path $MachineRoot 'home')' is the old home file directory. Move its files to 'files' under their target names, such as files/.config/x."
-    }
-
     $core = Get-VitraHomeFiles -Root (Join-Path (Join-Path $CoreRoot 'files') 'home') -Owner 'core'
     $machine = Get-VitraHomeFiles -Root (Join-Path $MachineRoot 'files') -Owner 'machine'
 

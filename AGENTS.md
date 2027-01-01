@@ -133,7 +133,8 @@ Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi s
 - Key each collection by identifier, so that a later layer can withdraw an entry.
 - Never capture or redirect the output of `winget configure` or of a function that runs it. WinGet then drops its progress, its colors and the console encoding.
 - Change `templates/machine/vitra.ps1` only for a functional reason. Each change makes `install.ps1` warn on every machine until its owner copies the file.
-- Keep each core command compatible with the wrappers of earlier releases. The core cannot update the wrapper of a machine.
+- A core change can break the wrapper of a machine, because the core cannot update it. Mark that commit as breaking, and name the file to copy in its footer.
+- Keep no code, message or test that exists only for an earlier version or an old name. Only the user runs Vitra.
 
 ## Ownership and deployment
 

@@ -17,19 +17,7 @@ function Read-VitraTaken {
         }
     }
 
-    # A host of a core without this record: the last switch that ended made
-    # each of its tools and source directories.
-    $generations = @(Get-VitraGenerations)
-    if ($generations.Count -eq 0) { return @() }
-
-    try {
-        $applied = Read-VitraArtifact $generations[-1].Id -ReceiptOnly
-    } catch {
-        Write-Verbose "The artifact of the newest generation cannot be read: $($_.Exception.Message)"
-        return @()
-    }
-
-    return @(@($applied.Archives.Values) + @($applied.Tools.Values | ForEach-Object { $_['Target'] }) | ForEach-Object { $_.ToLowerInvariant() })
+    return @()
 }
 
 # Name each tool and each source directory of the build in the record. The
