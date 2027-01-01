@@ -2,6 +2,11 @@
 
 Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi source, and applies them to a Windows machine. Operators run it on their own live machines.
 
+## Scope
+
+- Build only the parts that the user named. A part is a command, an option, a package, a tool or a guide.
+- Write each part that a review finding or your own idea asks for as a question to the user. Do not build it. A project otherwise grows beyond its purpose.
+
 ## Git
 
 - Write commits in [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) format.
@@ -41,6 +46,7 @@ Vitra builds one PowerShell data file into a WinGet DSC document and a chezmoi s
 ## Validation
 
 - Load the `code-quality` skill before you change code.
+- Prove a result on the program that the user runs, in its version. A test with another copy can pass while the program of the user fails.
 - After a code change, run `pwsh -NoProfile -File scripts/check.ps1`. It runs the suite under both hosts. Then it checks the format, the source, the references and whitespace.
 - After a change of Markdown files only, run `pwsh -NoProfile -File scripts/check.ps1 -Part Source`.
 - Install PSScriptAnalyzer 1.25.0 and the yamllint version of `scripts/tools.psd1` first. A missing program fails the check.
